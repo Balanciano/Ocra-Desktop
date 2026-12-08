@@ -165,6 +165,6 @@ for (const marker of ['maximumJoinCiphertextBytes', 'limit: 128', 'consumedCapab
 for (const marker of ['BootstrapAbuseGuard', 'bootstrapAbuseStats', 'rotationRecommended', 'bootstrapCapabilityId', 'bootstrapPendingRequestIds', "groups:bootstrapAbuseStats"]) assert.ok(mainSource.includes(marker), `missing main-process abuse guard marker: ${marker}`)
 for (const marker of ['bootstrapCapability', 'bootstrapCapabilityId', 'bootstrapAbusePolicy']) assert.ok(mailboxSource.includes(marker), `missing encrypted bootstrap announcement marker: ${marker}`)
 assert.ok(preloadSource.includes('getGroupBootstrapAbuseStats'))
-for (const marker of ['Copy private single-use invite', 'Copy public proof-of-work invite', 'Blocked bootstrap requests', 'active exponential backoff', 'GPQG4']) assert.ok(appSource.includes(marker), `missing renderer abuse-resistance marker: ${marker}`)
+for (const marker of ['Copy private invite link', 'Copy public invite link', 'Blocked bootstrap requests', 'active exponential backoff', 'GPQG4']) assert.ok(appSource.includes(marker), `missing renderer abuse-resistance marker: ${marker}`)
 
 console.log('Public bootstrap abuse-resistance checks passed')

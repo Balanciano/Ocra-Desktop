@@ -60,6 +60,7 @@ const EVENT_NAME_BY_CHANNEL = Object.freeze({
   "event:backendRecovering": "backendRecovering",
   "event:backendRecoveryFailed": "backendRecoveryFailed",
   "event:chatEvent": "chatEvent",
+  "event:groupInviteLink": "groupInviteLink",
   "event:compromiseModeActivated": "compromiseModeActivated",
   "event:compromiseModeUnlocked": "compromiseModeUnlocked",
   "event:connectionCode": "connectionCode",

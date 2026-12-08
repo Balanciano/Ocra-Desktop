@@ -31,7 +31,7 @@ export function createPersistenceOperations(context) {
   }
 
   function sanitizeUiPreferences(value = {}) {
-      const themes = new Set(['midnight', 'graphite', 'ocean', 'forest', 'light', 'high-contrast']);
+      const themes = new Set(['midnight', 'crimson', 'graphite', 'ocean', 'forest', 'light', 'high-contrast']);
       const densities = new Set(['cozy', 'compact']);
       const qualities = new Set(['auto', 'data-saver', 'balanced', 'high']);
       const cursorModes = new Set(['always', 'motion', 'never']);

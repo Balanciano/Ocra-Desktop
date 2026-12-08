@@ -3,6 +3,7 @@ import { matchesConversation, conversationPreview, showLiveConversation } from '
 import { createSessionActions } from '../ui/src/features/app/controllers/sessionController.js';
 import { GENERATED_CONTROLLER_SCOPES } from '../ui/src/features/app/controllers/generated/controllerScopes.js';
 import { sameSettingsValues, reconcileSettingsDraft } from '../ui/src/settingsValues.js';
+import { groupInviteCode, groupInviteFromArguments, groupInviteLink } from '../electron/groupInviteLink.mjs';
 
 const contact = { nickname: 'Alexandra Montgomery', username: 'EngineeringOperations' };
 assert.ok(matchesConversation(contact, '@engineering'));
@@ -12,8 +13,16 @@ assert.equal(conversationPreview(contact, 'first\nsecond', [], false), 'Draft: f
 assert.equal(conversationPreview(contact, '', [{ kind: 'message', text: 'Hello', direction: 'outgoing' }, { kind: 'receipt' }], false), 'You: Hello');
 assert.equal(conversationPreview(contact, '', [{ kind: 'file', name: 'photo.png' }], false), 'File: photo.png');
 assert.equal(conversationPreview(contact, '', [], true), 'Verified connection');
-assert.ok(showLiveConversation(true, { fingerprint: 'active-peer' }, [{ fingerprint: 'another-peer' }], '', 'Peer'));
-assert.ok(!showLiveConversation(true, { fingerprint: 'active-peer' }, [{ fingerprint: 'active-peer' }], '', 'Peer'));
+const activePeer = 'ab'.repeat(32);
+const formattedPeer = Array(32).fill('AB').join(':');
+assert.ok(showLiveConversation(true, { fingerprint: activePeer }, [{ fingerprint: 'cd'.repeat(32) }], '', 'Peer'));
+assert.ok(!showLiveConversation(true, { fingerprint: activePeer }, [{ fingerprint: formattedPeer }], '', 'Peer'));
+assert.equal(groupInviteCode(groupInviteLink('GPQG4:ab_CD-12')), 'GPQG4:ab_CD-12');
+assert.equal(groupInviteCode(' GPQG4:ab_CD-12 '), 'GPQG4:ab_CD-12');
+assert.equal(groupInviteFromArguments(['Ocra.exe', '--', groupInviteLink('GPQG4:ab_CD-12')]), 'GPQG4:ab_CD-12');
+assert.equal(groupInviteFromArguments(['ocra://group/join?invite=%zz']), '');
+assert.throws(() => groupInviteCode('https://example.test/join?invite=GPQG4%3Aab'), /invite link/);
+assert.throws(() => groupInviteCode('ocra://group/join?invite=GPQG4%3Aab&extra=cd'), /invite link/);
 assert.ok(!showLiveConversation(false, {}, [], '', 'Peer'));
 assert.ok(!showLiveConversation(true, {}, [], 'missing', 'Peer'));
 assert.ok(sameSettingsValues({ a: 1, b: [true, { c: 'value' }] }, { b: [true, { c: 'value' }], a: 1 }));

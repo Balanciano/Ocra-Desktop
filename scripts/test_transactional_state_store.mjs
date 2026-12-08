@@ -192,6 +192,41 @@ try {
   await removeHarness(corrupt)
 }
 
+const quarantined = await createHarness('ocra-state-vault-quota-recovery-')
+try {
+  const store = new TransactionalEncryptedStateStore({ rootDir: quarantined.rootDir, crypto: quarantined.crypto })
+  await store.initialize()
+  await store.replaceCollection('contacts', [{ id: 'preserved' }])
+  await store.replaceCollection('permanentGroups', [{ id: 'preserved-group' }])
+  for (const name of ['0000000000000002.commit', '0000000000000003.commit']) {
+    await store.quarantine(path.join(quarantined.rootDir, 'commits', name), 'inconsistent-state')
+  }
+  let opens = 0
+  const crypto = {
+    ...quarantined.crypto,
+    async open(...args) {
+      opens += 1
+      return quarantined.crypto.open(...args)
+    }
+  }
+  const resumed = new TransactionalEncryptedStateStore({ rootDir: quarantined.rootDir, crypto })
+  assert.equal((await resumed.initialize()).sequence, 3)
+  assert.equal(opens, 1)
+  assert.equal(quarantined.protectedState.value.sequence, 3)
+  assert.deepEqual(await resumed.readCollection('contacts'), [{ id: 'preserved' }])
+  assert.deepEqual(await resumed.readCollection('permanentGroups'), [{ id: 'preserved-group' }])
+  const directory = path.join(quarantined.rootDir, 'commits')
+  const restored = await fs.promises.readdir(directory)
+  assert.equal(restored.length, 3)
+  const unavailable = new TransactionalEncryptedStateStore({ rootDir: quarantined.rootDir,
+    crypto: { ...crypto, async open() { throw new Error('Vault temporarily unavailable') } }
+  })
+  await assert.rejects(unavailable.initialize(), /Vault temporarily unavailable/)
+  assert.deepEqual(await fs.promises.readdir(directory), restored)
+} finally {
+  await removeHarness(quarantined)
+}
+
 assert.deepEqual(transactionalStateConstants.allowedCollections, expectedCollections)
 assert.equal(transactionalStateConstants.protocol, 'GPQ-TransactionalState/1')
 assert.equal(transactionalStateConstants.maximumStateBytes, 2_500_000)

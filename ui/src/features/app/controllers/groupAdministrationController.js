@@ -1,4 +1,6 @@
 import { enforceControllerScope } from './generated/controllerScopes.js';
+import { sameDeviceFingerprint } from '../../../../../electron/deviceFingerprint.mjs';
+import { groupInviteCode, groupInviteLink } from '../../../../../electron/groupInviteLink.mjs';
 
 export function createPublicGroupActions(scope) {
   scope = enforceControllerScope('createPublicGroupActions', scope);
@@ -101,6 +103,7 @@ const publishGroupMulticastFile = async (group) => {
       group,
     ]);
     setGroupDraft({ name: '', permanent: true });
+    setProfileGroup(group);
     toast('Encrypted live group mailbox created locally', 'success');
   };
 
@@ -152,11 +155,11 @@ const publishGroupMulticastFile = async (group) => {
           Math.floor((result.invite.expiresAt - Date.now()) / 1000),
         ),
       });
-      setGroupBootstrapInviteCode(result.inviteCode);
-      await window.gpq.copyText(result.inviteCode);
+      setGroupBootstrapInviteCode({ groupId: saved.id, code: result.inviteCode });
+      await window.gpq.copyText(groupInviteLink(result.inviteCode));
       setGroupBootstrapStatus({
         state: 'ok',
-        detail: `${publiclyPosted ? 'Public' : 'Private'} GPQG4 single-use invitation copied. ${result.invite.abusePolicy.proofOfWorkDifficulty ? `Proof-of-work difficulty ${result.invite.abusePolicy.proofOfWorkDifficulty}. ` : ''}It expires ${new Date(result.invite.expiresAt).toLocaleString()}.`,
+        detail: `${publiclyPosted ? 'Public' : 'Private'} invite link copied. Paste it in Ocra under Groups → Join a group. It expires ${new Date(result.invite.expiresAt).toLocaleString()}.`,
       });
       toast(`${publiclyPosted ? 'Public' : 'Private'} group invitation copied`, 'success');
     } catch (error) {
@@ -166,10 +169,8 @@ const publishGroupMulticastFile = async (group) => {
   };
 
   const submitPublicGroupJoinRequest = async () => {
-    const inviteCode = groupBootstrapJoinCode.trim();
-    if (!inviteCode)
-      return toast('Paste a GPQG4 group invitation first', 'danger');
     try {
+      const inviteCode = groupInviteCode(groupBootstrapJoinCode);
       if (networkModeOf(prefs) === 'paused')
         throw new Error('Networking is paused');
       if (!identity?.fingerprint)
@@ -270,7 +271,7 @@ const publishGroupMulticastFile = async (group) => {
             Math.floor((result.rotation.invite.expiresAt - Date.now()) / 1000),
           ),
         });
-        setGroupBootstrapInviteCode(result.rotation.inviteCode);
+        setGroupBootstrapInviteCode({ groupId: activeGroup.id, code: result.rotation.inviteCode });
       }
       if (activeGroup !== group) {
         setGroups((previous) => [
@@ -558,18 +559,13 @@ export function createGroupInvitationActions(scope) {
     toast,
   } = scope
 const inviteCurrentPeerToGroup = async (group) => {
-    if (
-      !ready ||
-      !peerDevice?.fingerprint ||
-      !(group.members || []).some(
-        (member) =>
-          member.approved && member.fingerprint === identity?.fingerprint,
-      )
-    )
-      return toast(
-        'Only an approved group member can invite a verified person',
-        'danger',
-      );
+    const localMember = (group.members || []).find(
+      member => member.approved && sameDeviceFingerprint(member.fingerprint, identity?.fingerprint),
+    );
+    if (!localMember) return toast('This device needs approved membership to invite someone to this group.', 'danger');
+    if (!ready || !peerDevice?.fingerprint) return toast('Connect to someone and verify the connection first, or copy an invite link.', 'danger');
+    if ((group.members || []).some(member => member.approved && sameDeviceFingerprint(member.fingerprint, peerDevice.fingerprint)))
+      return toast('The connected person is already a member of this group.');
     pendingGroupInvitesRef.current.add(group.id);
     try {
       await request('sendCollaborationEvent', {
@@ -579,14 +575,8 @@ const inviteCurrentPeerToGroup = async (group) => {
           groupName: group.name,
           ownerFingerprint: '',
           inviterFingerprint: identity?.fingerprint || '',
-          inviterMailboxNostrPubkey:
-            (group.members || []).find(
-              (member) => member.fingerprint === identity?.fingerprint,
-            )?.mailboxNostrPubkey || '',
-          inviterMailboxMagnetDht:
-            (group.members || []).find(
-              (member) => member.fingerprint === identity?.fingerprint,
-            )?.mailboxMagnetDht || '',
+          inviterMailboxNostrPubkey: localMember.mailboxNostrPubkey || '',
+          inviterMailboxMagnetDht: localMember.mailboxMagnetDht || '',
           governanceEpoch: group.governanceEpoch || 0,
           governanceStateHash: group.governanceStateHash || '',
           members: [],
@@ -689,13 +679,13 @@ const inviteCurrentPeerToGroup = async (group) => {
       !ready ||
       !(group.members || []).some(
         (member) =>
-          member.approved && member.fingerprint === identity?.fingerprint,
+          member.approved && sameDeviceFingerprint(member.fingerprint, identity?.fingerprint),
       )
     )
       return toast('Only an approved group member can relay introductions', 'danger');
     const connectedMember = (group.members || []).find(
       (member) =>
-        member.approved && member.fingerprint === peerDevice?.fingerprint,
+        member.approved && sameDeviceFingerprint(member.fingerprint, peerDevice?.fingerprint),
     );
     if (!connectedMember)
       return toast(
@@ -712,7 +702,7 @@ const inviteCurrentPeerToGroup = async (group) => {
         fingerprint: member.fingerprint,
         approved: true,
         endpoints:
-          member.fingerprint === identity?.fingerprint
+          sameDeviceFingerprint(member.fingerprint, identity?.fingerprint)
             ? ownerCard.endpoints
             : member.endpoints || {},
         mailboxNostrPubkey: member.mailboxNostrPubkey || '',

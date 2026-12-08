@@ -890,7 +890,7 @@ export function createRendezvousOperations(context) {
   async function createGroupBootstrapLink(value = {}) {
       const group = context.completeAutonomousGroupRecord(value.group || {});
       const localFingerprint = context.normalizeDeviceFingerprint(value.localFingerprint);
-      if (!group.id || !localFingerprint || !(group.members || []).some(member => member.approved && member.fingerprint === localFingerprint))
+      if (!group.id || !localFingerprint || !(group.members || []).some(member => member.approved && sameDeviceFingerprint(member.fingerprint, localFingerprint)))
           throw new Error('Only an approved group member can create a public group bootstrap invitation');
       const bootstrapSecret = group.mailboxSecret || group.bootstrapSecret;
       if (!bootstrapSecret)
@@ -944,7 +944,7 @@ export function createRendezvousOperations(context) {
       const group = context.completeAutonomousGroupRecord(value.group || {});
       const localFingerprint = context.normalizeDeviceFingerprint(value.localFingerprint);
       const bootstrapSecret = group.mailboxSecret || group.bootstrapSecret;
-      if (!group.bootstrapEnabled || !bootstrapSecret || !group.bootstrapKemPrivateKey || !localFingerprint || !(group.members || []).some(member => member.approved && member.fingerprint === localFingerprint))
+      if (!group.bootstrapEnabled || !bootstrapSecret || !group.bootstrapKemPrivateKey || !localFingerprint || !(group.members || []).some(member => member.approved && sameDeviceFingerprint(member.fingerprint, localFingerprint)))
           throw new Error('This device is not authorized to read post-quantum group bootstrap requests');
       if (group.bootstrapInviteExpiresAt && group.bootstrapInviteExpiresAt <= Date.now())
           throw new Error('The public group invitation has expired');
@@ -1116,3 +1116,5 @@ export function createRendezvousOperations(context) {
     syncGroupBootstrapAdmissionsMain,
   });
 }
+import { sameDeviceFingerprint } from '../../deviceFingerprint.mjs';
+

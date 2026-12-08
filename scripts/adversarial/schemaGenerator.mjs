@@ -38,6 +38,7 @@ function candidateStrings(definition, rng) {
     'A'.repeat(43),
     'ABCDEFGHJKLMNPQRST23',
     'GPQO2:fixture',
+    'GPQG4:fixture',
     'QUJD',
     'data:image/png;base64,QUJD',
     'data:image/jpeg;base64,QUJD',

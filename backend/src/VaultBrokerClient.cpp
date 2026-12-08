@@ -495,7 +495,18 @@ QString VaultBrokerClient::importWrapped(const QString& purpose, const QByteArra
 
 QByteArray VaultBrokerClient::open(const QString& handle, const QByteArray& nonce, const QByteArray& ciphertext, const QByteArray& tag, const QByteArray& aad, QString* error) {
     std::lock_guard guard(mutex_);
-    return decodeBase64Url(request("open", {{"handle", handle}, {"nonce", base64Url(nonce)}, {"ciphertext", base64Url(ciphertext)}, {"tag", base64Url(tag)}, {"aad", base64Url(aad)}}, error).value("plaintext").toString());
+    const auto response = request("open", {{"handle", handle}, {"nonce", base64Url(nonce)}, {"ciphertext", base64Url(ciphertext)}, {"tag", base64Url(tag)}, {"aad", base64Url(aad)}}, error);
+    const auto encoded = response.value("plaintext");
+    if (!encoded.isString()) {
+        if (error && error->isEmpty()) *error = "The vault broker did not return a plaintext field";
+        return {};
+    }
+    QByteArray plaintext = decodeBase64Url(encoded.toString());
+    if (!ciphertext.isEmpty() && plaintext.isEmpty()) {
+        if (error && error->isEmpty()) *error = "The vault broker returned invalid plaintext";
+        return {};
+    }
+    return plaintext;
 }
 
 QByteArray VaultBrokerClient::hmacSha256(const QString& handle, const QByteArray& message, QString* error) {

@@ -219,6 +219,46 @@ export class TransactionalEncryptedStateStore {
     }
   }
 
+  async includeQuarantinedCommits(files, protectedValue) {
+    const protectedSequence = validSequence(protectedValue?.sequence)
+    const protectedHash = String(protectedValue?.commitHash || '')
+    if (protectedSequence < 1 || protectedSequence > maximumCommits || !hashPattern.test(protectedHash)) return files
+    const present = new Map(files.map(item => [item.sequence, item]))
+    let firstMissing = 1
+    while (firstMissing <= protectedSequence && present.has(firstMissing)) firstMissing += 1
+    if (firstMissing > protectedSequence) return files
+
+    const candidates = new Map()
+    const entries = await fs.promises.readdir(this.quarantineDir, { withFileTypes: true })
+    if (entries.length > maximumCommits) return files
+    for (const entry of entries) {
+      const match = /^(\d{16})\.commit\.\d+\.[a-f0-9-]{36}\.(?:inconsistent-state|missing-chain-link|rollback-detected)\.quarantine$/.exec(entry.name)
+      if (!entry.isFile() || !match) continue
+      const sequence = Number(match[1])
+      const paths = candidates.get(sequence) || []
+      paths.push(path.join(this.quarantineDir, entry.name))
+      candidates.set(sequence, paths)
+    }
+
+    const recovered = []
+    let expectedHash = protectedHash
+    for (let sequence = protectedSequence; sequence >= firstMissing; sequence -= 1) {
+      const live = present.get(sequence)
+      let match
+      for (const file of live ? [live.file] : candidates.get(sequence) || []) {
+        const record = await this.readCommit(file).catch(() => null)
+        if (record?.sequence === sequence && record.commitHash === expectedHash) {
+          match = record
+          if (!live) recovered.push({ sequence, file, recovered: record })
+          break
+        }
+      }
+      if (!match) return files
+      expectedHash = match.previousCommitHash
+    }
+    return [...files, ...recovered].sort((left, right) => left.sequence - right.sequence)
+  }
+
   async verifyChain(files, protectedValue, marker) {
     if (files.length > maximumCommits) throw new Error('The transactional state has too many commits')
     const protectedSequence = validSequence(protectedValue?.sequence)
@@ -248,18 +288,38 @@ export class TransactionalEncryptedStateStore {
         throw recoveryError(`The transactional state chain is missing commit ${sequence}`, latest)
       }
       let record
-      let state
       try {
         record = await this.readCommit(item.file)
         if (record.sequence !== sequence || record.previousCommitHash !== previousCommitHash || record.previousStateHash !== previousStateHash) throw new Error('The transactional state hash chain is inconsistent')
-        state = await this.openCommit(record)
       } catch (error) {
-        for (const candidate of files.filter(value => value.sequence >= sequence)) await this.quarantine(candidate.file, 'inconsistent-state')
+        for (const candidate of files.filter(value => !value.recovered && value.sequence >= sequence)) await this.quarantine(candidate.file, 'inconsistent-state')
         throw recoveryError(error.message, latest)
       }
       previousCommitHash = record.commitHash
       previousStateHash = record.stateHash
-      latest = { sequence, commitHash: record.commitHash, stateHash: record.stateHash, state, record }
+      // The protected commit hash authenticates all previous commit hashes and their
+      // encrypted payloads. Only the protected snapshot and pending successor need opening.
+      if (sequence === protectedSequence && record.commitHash !== protectedHash) {
+        for (const candidate of files.filter(value => !value.recovered && value.sequence >= sequence)) await this.quarantine(candidate.file, 'rollback-or-substitution')
+        throw new Error('Transactional state rollback or commit substitution was detected')
+      }
+      if (sequence >= protectedSequence) {
+        let state
+        try {
+          state = await this.openCommit(record)
+        } catch (error) {
+          // A busy or unavailable vault is not evidence that a commit is corrupt.
+          throw recoveryError(error.message, latest)
+        }
+        latest = { sequence, commitHash: record.commitHash, stateHash: record.stateHash, state, record }
+        if (sequence === protectedSequence) {
+          for (const candidate of files.filter(value => value.recovered)) {
+            const target = path.join(this.commitDir, `${sequenceFile(candidate.sequence)}.commit`)
+            const restored = { ...candidate.recovered, sequence: String(candidate.sequence) }
+            await durableWrite(target, canonicalBytes(restored))
+          }
+        }
+      }
     }
     if (protectedSequence > 0) {
       if (!latest || latest.sequence < protectedSequence) throw recoveryError('The vault-authorized transactional snapshot is unavailable', latest)
@@ -336,7 +396,7 @@ export class TransactionalEncryptedStateStore {
     }
     const protectedValue = await this.crypto.getAntiRollback()
     const marker = await this.readMarker()
-    const files = await this.readCommitFiles()
+    const files = await this.includeQuarantinedCommits(await this.readCommitFiles(), protectedValue)
     let latest
     try {
       latest = await this.verifyChain(files, protectedValue, marker)

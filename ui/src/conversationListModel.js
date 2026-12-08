@@ -20,6 +20,8 @@ export function conversationPreview(contact, draft, messages, isLive) {
 
 export function showLiveConversation(ready, peerDevice, contacts, query, peerLabel) {
   if (!ready) return false;
-  if (peerDevice?.fingerprint && contacts.some(contact => contact.fingerprint === peerDevice.fingerprint)) return false;
+  if (contacts.some(contact => sameDeviceFingerprint(contact.fingerprint, peerDevice?.fingerprint))) return false;
   return matchesConversation({ nickname: peerLabel }, query);
 }
+import { sameDeviceFingerprint } from '../../electron/deviceFingerprint.mjs';
+

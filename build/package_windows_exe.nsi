@@ -29,5 +29,8 @@ Section "Ocra"
   File /r "${PACKAGE_DIR}\*"
   IfSilent done
   CreateShortcut "$SMPROGRAMS\Ocra.lnk" "$INSTDIR\Ocra.exe"
+  WriteRegStr HKCU "Software\Classes\ocra" "" "URL:Ocra Group Invitation"
+  WriteRegStr HKCU "Software\Classes\ocra" "URL Protocol" ""
+  WriteRegStr HKCU "Software\Classes\ocra\shell\open\command" "" '$\"$INSTDIR\Ocra.exe$\" -- $\"%1$\"'
   done:
 SectionEnd

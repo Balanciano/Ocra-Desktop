@@ -444,6 +444,7 @@ export const ipcEvents = Object.freeze([
   event('backendRecovering', eventSmall),
   event('backendRecoveryFailed', eventSmall),
   event('chatEvent', 4 * MiB),
+  event('groupInviteLink', 64 * KiB),
   event('compromiseModeActivated', eventSmall),
   event('compromiseModeUnlocked', eventSmall),
   event('connectionCode', 2 * MiB),

@@ -1487,16 +1487,32 @@ function App() {
     };
   }, [peerDevice?.fingerprint, ready, request]);
 
+  const [openedGroupInvite, setOpenedGroupInvite] = useState('');
+  useEffect(() => window.gpq.onEvent(({ event, payload }) => {
+    if (event === 'groupInviteLink') setOpenedGroupInvite(payload.code);
+  }), []);
+  useEffect(() => {
+    if (!openedGroupInvite || compromiseStatus.locked || !['home', 'workspace', 'home-settings'].includes(view)) return;
+    setGroupBootstrapJoinCode(openedGroupInvite);
+    setOpenedGroupInvite('');
+    setProfileGroup(null);
+    setView('workspace');
+    setTab('groups');
+  }, [openedGroupInvite, compromiseStatus.locked, view, setGroupBootstrapJoinCode, setProfileGroup, setView, setTab]);
+
+  const previewAppearance = !compromiseStatus.locked && (view === 'home-settings' ||
+    ((view === 'workspace' || view === 'home') && tab === 'settings'));
+  const appearance = previewAppearance ? prefsDraft : prefs;
   useEffect(() => {
     const root = document.documentElement;
-    root.dataset.theme = prefs.theme;
-    root.dataset.density = prefs.density;
-    root.dataset.contrast = prefs.highContrast ? 'high' : 'normal';
-    root.dataset.colorblind = prefs.colorBlindMode ? 'on' : 'off';
-    root.style.setProperty('--font-scale', `${prefs.fontScale / 100}`);
-    root.classList.toggle('reduced-motion', prefs.reducedMotion);
-    root.classList.toggle('underline-links', prefs.underlineLinks);
-  }, [prefs]);
+    root.dataset.theme = appearance.theme;
+    root.dataset.density = appearance.density;
+    root.dataset.contrast = appearance.highContrast ? 'high' : 'normal';
+    root.dataset.colorblind = appearance.colorBlindMode ? 'on' : 'off';
+    root.style.setProperty('--font-scale', `${appearance.fontScale / 100}`);
+    root.classList.toggle('reduced-motion', appearance.reducedMotion);
+    root.classList.toggle('underline-links', appearance.underlineLinks);
+  }, [appearance]);
 
   useEffect(() => {
     const refresh = async () => {
@@ -2928,6 +2944,7 @@ function App() {
       setGroupDraft,
       setProfileGroup,
       submitPublicGroupJoinRequest,
+      toast,
     }} />;
 
   const linksView = <LocalLinksView scope={{

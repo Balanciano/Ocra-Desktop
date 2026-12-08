@@ -1,7 +1,7 @@
 import React, { useRef, useState } from 'react'
 import { torControlRequest } from '../../../torControlRequest.js'
 import SettingsSections from './SettingsSections.jsx';
-import { sameSettingsValues } from '../../../settingsValues.js';
+import { appearanceValues, sameSettingsValues } from '../../../settingsValues.js';
 import { estimateHighPrivacyGroupBandwidth } from '../../../highPrivacyGroupCall.js'
 import { estimateHighPrivacyRelayBandwidth } from '../../../highPrivacyRelayProtocol.js'
 import UpdateControls from './UpdateControls.jsx'
@@ -63,6 +63,7 @@ export default function SettingsView({ scope }) {
   const [saveFeedback, setSaveFeedback] = useState('');
   const savingRef = useRef(false);
   const dirty = !sameSettingsValues(prefsDraft, prefs) || !sameSettingsValues(settingsDraft, settings);
+  const appearanceChanged = !sameSettingsValues(appearanceValues(prefsDraft), appearanceValues(prefs));
   const save = async () => {
     if (savingRef.current || !dirty) return;
     savingRef.current = true; setSaving(true); setSaveError(''); setSaveFeedback('');
@@ -1257,6 +1258,10 @@ export default function SettingsView({ scope }) {
         </article>
         <article data-settings-section="appearance">
           <h2>Theme and accessibility</h2>
+          {appearanceChanged && <>
+            <p className="setting-note">Preview. Save settings to keep these changes.</p>
+            <button disabled={saving} onClick={() => setPrefsDraft(previous => ({ ...previous, ...appearanceValues(prefs) }))}>Discard appearance changes</button>
+          </>}
           <Field label="Theme">
             <select
               value={prefsDraft.theme}

@@ -6,6 +6,7 @@ import BrandMark from '../../../visuals/BrandMark.jsx';
 import { useDismissibleDetails } from '../../../useDismissibleDetails.js';
 import { matchesConversation, conversationPreview, showLiveConversation } from '../../../conversationListModel.js';
 import { ConversationActions } from './ConversationActions.jsx';
+import { sameDeviceFingerprint } from '../../../../../electron/deviceFingerprint.mjs';
 
 export default function WorkspaceView({ scope }) {
   const { contacts, navItems, tab, setTab, setView, ready, peerLabel, peerDevice, editContact, uuid, normalizeUsername, settings, call, startCall, transferQueue,
@@ -23,12 +24,13 @@ export default function WorkspaceView({ scope }) {
   const listRef = useRef(null);
   useDismissibleDetails(moreRef);
   const selected = contacts.find(contact => contact.id === selectedId);
-  const isLive = ready && (!selected || selected.fingerprint === peerDevice?.fingerprint);
+  const savedLiveContact = ready ? contacts.find(contact => sameDeviceFingerprint(contact.fingerprint, peerDevice?.fingerprint)) : null;
+  const isLive = ready && (!selected || sameDeviceFingerprint(selected.fingerprint, peerDevice?.fingerprint));
   const name = contact => contact.nickname || contact.username || 'Saved connection';
   const filtered = useMemo(() => contacts.filter(contact => matchesConversation(contact, search)), [contacts, search]);
   const showLive = showLiveConversation(ready, peerDevice, contacts, search, peerLabel);
   const heading = tab === 'chat' ? isLive ? peerLabel : selected ? name(selected) : 'Messages' : navItems.find(item => item[0] === tab)?.[2] || 'Workspace';
-  const openPeer = () => editContact(selected || contacts.find(contact => contact.fingerprint === peerDevice?.fingerprint) || { id: uuid(), fingerprint: peerDevice?.fingerprint || '', username: normalizeUsername(peerLabel), nickname: '', dateAdded: new Date().toISOString(), endpoints: {} });
+  const openPeer = () => editContact(selected || savedLiveContact || { id: uuid(), fingerprint: peerDevice?.fingerprint || '', username: normalizeUsername(peerLabel), nickname: '', dateAdded: new Date().toISOString(), endpoints: {} });
   const selectContact = contact => { setSelectedId(contact?.id || ''); setShowDetail(true); requestAnimationFrame(() => detailRef.current?.focus()); };
   const showActions = (event, contact, anchor = false) => {
     event.preventDefault();
@@ -84,6 +86,8 @@ export default function WorkspaceView({ scope }) {
             {showLive && <button className={`conversation-item ${isLive && !selected ? 'selected' : ''}`} aria-current={isLive && !selected ? 'true' : undefined} onClick={() => selectContact(null)}><span className="avatar peer">{peerLabel[0]?.toUpperCase()}</span><span><strong>{peerLabel}</strong><small>Verified connection</small></span><i className="contact-online" aria-label="Online" /></button>}
             {filtered.map(contact => {
               const expanded = actionTarget?.contact.id === contact.id;
+              const live = Boolean(ready && sameDeviceFingerprint(contact.fingerprint, peerDevice?.fingerprint));
+              const current = selectedId === contact.id || (!selected && live && savedLiveContact?.id === contact.id);
               return <div className="saved-conversation-row" key={contact.id}
                 onContextMenu={event => {
                   event.preventDefault();
@@ -92,11 +96,11 @@ export default function WorkspaceView({ scope }) {
                 onPointerUp={event => {
                   if (event.pointerType === 'mouse' && event.button === 2 && !expanded) showActions(event, contact);
                 }}>
-                <button className={`conversation-item ${selectedId === contact.id ? 'selected' : ''}`}
-                  aria-current={selectedId === contact.id ? 'true' : undefined} onClick={() => selectContact(contact)}
+                <button className={`conversation-item ${current ? 'selected' : ''}`}
+                  aria-current={current ? 'true' : undefined} onClick={() => selectContact(contact)}
                   aria-keyshortcuts="Shift+F10"
                   onKeyDown={event => { if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) showActions(event, contact, true); }}>
-                  <span className="avatar">{name(contact)[0].toUpperCase()}</span><span><strong>{name(contact)}</strong><small>{conversationPreview(contact, drafts[contact.id], directMailboxMessages[contact.id], ready && contact.fingerprint === peerDevice?.fingerprint)}</small></span>
+                  <span className={`avatar ${live ? 'peer' : ''}`}>{name(contact)[0].toUpperCase()}</span><span><strong>{name(contact)}</strong><small>{conversationPreview(contact, drafts[contact.id], directMailboxMessages[contact.id], live)}</small></span>{live && <i className="contact-online" aria-label="Online" />}
                 </button>
                 <button type="button" className="conversation-more" aria-label={`Actions for ${name(contact)}`}
                   aria-haspopup="menu" aria-expanded={expanded}

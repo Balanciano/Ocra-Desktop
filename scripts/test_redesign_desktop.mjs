@@ -358,9 +358,42 @@ try {
     await settleFrame();
     await fs.writeFile(path.join(output, `page-${name.toLowerCase().replaceAll(' ', '-')}.png`), Buffer.from((await command('Page.captureScreenshot')).data, 'base64'));
     await auditView(name);
+    if (name === 'Groups') {
+      await evaluate(`(() => {
+        const input = document.querySelector('.group-create input');
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, 'Fixture group');
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      })()`);
+      await waitFor(() => evaluate("!document.querySelector('.group-create button').disabled"));
+      await evaluate("document.querySelector('.group-create button').click()");
+      await waitFor(() => evaluate("Boolean(document.querySelector('.group-tabs'))"));
+      if (await evaluate("getComputedStyle(document.querySelector('.modal-scroll-header')).position") !== 'static') throw new Error('Group header must scroll with the dialog');
+      const activate = tab => evaluate(`[...document.querySelectorAll('.group-tabs > button')].find(button => button.textContent === ${JSON.stringify(tab)}).click()`);
+      await activate('Members');
+      if (!(await evaluate("document.querySelector('[aria-modal=true] [role=tabpanel]:not([hidden])').innerText.includes('Approved voting member · You')"))) throw new Error('The group creator was not shown as an approved member');
+      await activate('Invites');
+      if (await evaluate("document.querySelectorAll('[aria-modal=true] [role=tabpanel]:not([hidden])').length") !== 1) throw new Error('Group panels overlap');
+      if (!(await evaluate("[...document.querySelectorAll('[aria-modal=true] [role=tabpanel]:not([hidden]) button')].some(button => button.textContent.trim() === 'Copy private invite link')"))) throw new Error('The group creator cannot see the invite-link action');
+      await evaluate("document.querySelector('[aria-modal=true] button[aria-label=Close]').click()");
+    }
     if (name === 'Settings') {
       await evaluate("document.querySelector('[role=tab][aria-controls$=panel-appearance]').click()");
       if (!(await evaluate("document.querySelector('.settings-save button').disabled"))) throw new Error('Unchanged settings should not require another save');
+      const previewTheme = theme => evaluate(`(() => {
+        const input = document.querySelector('[aria-labelledby$=tab-appearance] select');
+        input.value = ${JSON.stringify(theme)};
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+      })()`);
+      await previewTheme('crimson');
+      await waitFor(() => evaluate("document.documentElement.dataset.theme === 'crimson'"));
+      if (await evaluate("window.gpq.loadUiPreferences().then(p => p.theme)") === 'crimson') throw new Error('A theme preview changed saved preferences');
+      await evaluate("document.querySelector('.settings-save button').click()");
+      await waitFor(() => evaluate("window.gpq.loadUiPreferences().then(p => p.theme === 'crimson')"));
+      await waitFor(() => evaluate("document.querySelector('.settings-save button').disabled"));
+      await previewTheme('light');
+      await waitFor(() => evaluate("document.documentElement.dataset.theme === 'light'"));
+      await evaluate("document.querySelector('.settings-save button').click()");
+      await waitFor(() => evaluate("document.querySelector('.settings-save button').disabled"));
       await evaluate(`(() => { const field = [...document.querySelectorAll('label.field')].find(e => e.firstElementChild.textContent === 'Message density').querySelector('select'); field.value = 'compact'; field.dispatchEvent(new Event('change', { bubbles: true })); })()`);
       await waitFor(() => evaluate("!document.querySelector('.settings-save button').disabled"));
       await evaluate("document.querySelector('[role=tab][aria-controls$=panel-media]').click(); document.querySelector('[role=tab][aria-controls$=panel-appearance]').click()");

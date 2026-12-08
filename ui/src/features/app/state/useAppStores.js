@@ -155,7 +155,7 @@ function createInitialState({ defaultPrefs, defaultNetworkPrivacy, sanitizeConve
       profileGroup: null,
       groupInvite: null,
       groupBootstrapJoinCode: '',
-      groupBootstrapInviteCode: '',
+      groupBootstrapInviteCode: null,
       groupBootstrapPowDifficulty: 18,
       groupBootstrapRequests: {},
       groupBootstrapStatus: {

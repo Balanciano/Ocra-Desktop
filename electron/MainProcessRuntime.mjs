@@ -2063,7 +2063,7 @@ function sendRendererEvent(event, payload = {}) {
   if (compromiseModeLocked || transactionalStateRecovery || activeNetworkMode === 'paused') localMessagingApi?.disconnectSubscribers()
   const definition = ipcEventByName.get(name)
   if (!definition) { void appendDiagnostic('renderer_event_rejected', { event: name }); return false }
-  if (!compromiseModeLocked && !transactionalStateRecovery && activeNetworkMode !== 'paused' && (name !== 'chatEvent' || (verifiedNativeSessions.get(sessionKey) === true && locallyVerifiedSessions.get(sessionKey) === true))) localMessagingApi?.publish(name, payload)
+  if (name !== 'groupInviteLink' && !compromiseModeLocked && !transactionalStateRecovery && activeNetworkMode !== 'paused' && (name !== 'chatEvent' || (verifiedNativeSessions.get(sessionKey) === true && locallyVerifiedSessions.get(sessionKey) === true))) localMessagingApi?.publish(name, payload)
   if (['incomingFile', 'transferProgress', 'transferState', 'transferFinished'].includes(name)) transferObserver.observe(name, payload)
   const rawPayload = payload && typeof payload === 'object' ? fileCapabilities.clone(payload) : {}; if (name === 'transferFinished' && payload?.transferId) fileCapabilities.revokeTag(`transfer:${payload.transferId}`)
   try {
@@ -3219,6 +3219,7 @@ function installTypedIpc() {
 }
 
 installTypedIpc()
+app.on('ocra-group-invite', code => sendRendererEvent('groupInviteLink', { code }))
 
 function failApplicationStartup(error) {
   if (startupFailureHandled) return

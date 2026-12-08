@@ -1,4 +1,5 @@
 import React from 'react'
+import { maximumGroupInviteInput } from '../../../../../electron/groupInviteLink.mjs'
 
 export default function GroupsView({ scope }) {
   const {
@@ -15,6 +16,7 @@ export default function GroupsView({ scope }) {
     setGroupDraft,
     setProfileGroup,
     submitPublicGroupJoinRequest,
+    toast,
   } = scope
   return <section className="page groups-page">
       <div className="page-heading">
@@ -54,18 +56,18 @@ export default function GroupsView({ scope }) {
         <button
           className="primary"
           disabled={!groupDraft.name.trim()}
-          onClick={() => void createGroup()}
+          onClick={() => void createGroup().catch(error => toast(error.message, 'danger'))}
         >
           Create group
         </button>
       </div>
       <div className="group-create">
-        <Field label="Join with a GPQG4 invitation">
+        <Field label="Join a group">
           <textarea
             value={groupBootstrapJoinCode}
-            maxLength={16384}
+            maxLength={maximumGroupInviteInput}
             onChange={(event) => setGroupBootstrapJoinCode(event.target.value)}
-            placeholder="GPQG4:…"
+            placeholder="Paste an Ocra invite link or GPQG4 code"
           />
         </Field>
         <p className="setting-note">
@@ -75,8 +77,14 @@ export default function GroupsView({ scope }) {
           authenticated hybrid post-quantum onion session.
         </p>
         <button
+          type="button"
+          onClick={() => void window.gpq.readText().then(setGroupBootstrapJoinCode).catch(error => toast(error.message, 'danger'))}
+        >
+          Paste invite
+        </button>
+        <button
           className="primary"
-          disabled={networkPaused || !groupBootstrapJoinCode.trim()}
+          disabled={networkPaused || groupBootstrapStatus.state === 'testing' || !groupBootstrapJoinCode.trim()}
           onClick={() => void submitPublicGroupJoinRequest()}
         >
           Request group admission

@@ -5,6 +5,7 @@ export const GPQ_EVENT_NAMES = Object.freeze([
   "backendRecovering",
   "backendRecoveryFailed",
   "chatEvent",
+  "groupInviteLink",
   "compromiseModeActivated",
   "compromiseModeUnlocked",
   "connectionCode",

@@ -148,6 +148,7 @@ export const rendererEventSchemas = Object.freeze(new Map([
   ['backendRecovering', object({ attempt: nonNegativeInteger, delayMs: nonNegativeInteger, reason: text })],
   ['backendRecoveryFailed', object({ message: text })],
   ['chatEvent', messageEvent],
+  ['groupInviteLink', object({ code: schema.string({ maximum: 32768, pattern: /^GPQG4:[A-Za-z0-9_-]+$/ }) })],
   ['compromiseModeActivated', optionalObject({ armed: boolean, active: boolean, locked: boolean, activatedAt: timestampValue, reason: shortText, ...envelope })],
   ['compromiseModeUnlocked', optionalObject({ armed: boolean, active: boolean, locked: boolean, unlockedAt: timestampValue, ...envelope })],
   ['connectionCode', object({ code: schema.string({ maximum: 1024 * 1024 }), kind: schema.enum(['offer', 'answer']) }, envelope)],

@@ -17,3 +17,11 @@ export function reconcileSettingsDraft(current, submitted, saved, observed = sub
   }
   return result;
 }
+export const appearanceKeys = Object.freeze([
+  'theme', 'density', 'fontScale', 'highContrast', 'colorBlindMode', 'reducedMotion', 'underlineLinks'
+]);
+
+export function appearanceValues(preferences) {
+  return Object.fromEntries(appearanceKeys.map(key => [key, preferences[key]]));
+}
+
