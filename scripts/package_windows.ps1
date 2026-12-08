@@ -81,6 +81,7 @@ try {
     }
     Copy-Item (Join-Path $BackendRuntime "*") -Destination $BackendOut -Recurse -Force
     Copy-Item (Join-Path $Root 'LICENSE') -Destination (Join-Path $AppOut 'LICENSE-Ocra.txt') -Force
+    Copy-Item (Join-Path $Root 'THIRD_PARTY_NOTICES.md') -Destination $AppOut -Force
     Copy-Item (Join-Path $Root 'LOCAL_API.md') -Destination $AppOut -Force
     Copy-Item (Join-Path $Root 'ACCESSIBILITY.md') -Destination $AppOut -Force
     Copy-Item (Join-Path $Root 'test-results\redesign\accessibility.json') -Destination (Join-Path $AppOut 'accessibility-results.json') -Force

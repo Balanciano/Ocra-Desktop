@@ -11,6 +11,8 @@
 
 [**Download for Windows x64**](../../releases/latest) · [Security](SECURITY.md) · [Verification results](COMMUNICATION_VERIFICATION.md)
 
+[Third-party licenses and corresponding source for Windows](THIRD_PARTY_NOTICES.md)
+
 ## What Ocra does
 
 Ocra lets two people exchange encrypted messages and files and make voice or video calls. To start a live conversation, share a connection invitation with someone you trust and compare the safety codes shown on both devices.
