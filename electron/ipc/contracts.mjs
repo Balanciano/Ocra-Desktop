@@ -1617,20 +1617,100 @@ export const BootstrapInviteSchema = object({
   createdAt: nonNegativeInteger,
   expiresAt: nonNegativeInteger
 })
-export const BootstrapInviteResultSchema = object({ inviteCode: schema.string({ maximum: 65536 }), invite: BootstrapInviteSchema })
-export const BootstrapPublishResultSchema = object({ ok: boolean }, {
-  eventId: schema.string({ maximum: 192 }),
-  accepted: schema.array(schema.string({ maximum: 4096 }), { maximum: 16 }),
-  failed: nonNegativeInteger,
+const bootstrapInviteResultFields = {
+  inviteCode: schema.string({ maximum: 65536 }),
+  invite: BootstrapInviteSchema,
+  group: GroupSchema
+}
+export const BootstrapInviteResultSchema = object(bootstrapInviteResultFields)
+const bootstrapMailboxFields = {
+  mailboxNostrPubkey: hex(64),
+  mailboxMagnetDht: schema.string({ maximum: 4096 })
+}
+const bootstrapJoinRequestFields = {
+  version: schema.literal(4),
+  type: schema.literal('gpq-group-join-request-v4'),
   requestId: brands.InviteId,
-  expiresAt: nonNegativeInteger
+  groupId: brands.GroupId,
+  createdAt: nonNegativeInteger,
+  expiresAt: nonNegativeInteger,
+  replyPubkey: hex(64),
+  replyKemPublicKey: base64(8192),
+  applicant: object({
+    ...bootstrapMailboxFields,
+    fingerprint: brands.Fingerprint,
+    username: schema.string({ maximum: 20 }),
+    endpoints: object({
+      onion: schema.string({ maximum: 255 }),
+      nostrRelays: stringArray(8, 4096),
+      nostrPubkey: hex(64),
+      rendezvousSecret: schema.string({ maximum: 128 }),
+      magnetDht: bootstrapMailboxFields.mailboxMagnetDht,
+      googleStun: schema.string({ maximum: 512 })
+    })
+  })
+}
+const bootstrapProtection = {
+  capabilityId: brands.CapabilityId,
+  proofOfWorkDifficulty: schema.integer({ minimum: 0, maximum: 22 })
+}
+const bootstrapPublishFields = {
+  eventId: hex(64),
+  accepted: stringArray(16, 4096),
+  failed: nonNegativeInteger
+}
+export const BootstrapPublishJoinResultSchema = object({
+  ...bootstrapPublishFields,
+  request: object(bootstrapJoinRequestFields),
+  protection: object(bootstrapProtection),
+  invite: BootstrapInviteSchema,
+  replyPubkey: hex(64),
+  replyKemPublicKey: base64(8192),
+  replyKemPrivateKey: brands.VaultHandle,
+  temporaryMailbox: object({
+    nostrPubkey: bootstrapMailboxFields.mailboxNostrPubkey,
+    magnetDht: bootstrapMailboxFields.mailboxMagnetDht
+  })
 })
-export const BootstrapSyncResultSchema = object({
-  requests: schema.array(dataValue, { maximum: 256 })
-}, {
-  admissions: schema.array(dataValue, { maximum: 256 }),
-  rejected: nonNegativeInteger,
-  cursor: schema.string({ maximum: 512 })
+export const BootstrapSyncRequestsResultSchema = object({
+  requests: schema.array(object({
+    ...bootstrapJoinRequestFields,
+    ...bootstrapProtection,
+    eventId: hex(64),
+    relay: schema.string({ maximum: 4096 })
+  }), { maximum: 256 }),
+  respondingRelays: nonNegativeInteger,
+  bootstrapPubkey: hex(64),
+  consumedCapabilityId: optionalCapabilityId,
+  consumedRequestId: uuid,
+  abuseStats: BootstrapAbuseStatsSchema,
+  group: GroupSchema,
+  rotation: schema.nullable(BootstrapInviteResultSchema)
+})
+const bootstrapAdmissionFields = {
+  version: schema.literal(4),
+  type: schema.literal('gpq-group-admission-v4'),
+  groupId: brands.GroupId,
+  requestId: brands.InviteId,
+  expiresAt: nonNegativeInteger,
+  inviteCode: schema.string({ maximum: 65536, pattern: /^GPQO2:/ }),
+  responderFingerprint: brands.Fingerprint,
+  responderPubkey: hex(64),
+  commit: GovernanceCommitSchema
+}
+export const BootstrapPublishAdmissionResultSchema = object({
+  ...bootstrapPublishFields,
+  payload: object(bootstrapAdmissionFields)
+})
+export const BootstrapSyncAdmissionsResultSchema = object({
+  notices: schema.array(object({
+    ...bootstrapAdmissionFields,
+    eventId: hex(64),
+    relay: schema.string({ maximum: 4096 })
+  }), { maximum: 256 }),
+  respondingRelays: nonNegativeInteger,
+  invite: BootstrapInviteSchema,
+  abuseStats: schema.nullable(BootstrapAbuseStatsSchema)
 })
 
 export const OnionGatewayStatusSchema = object({

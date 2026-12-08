@@ -656,16 +656,17 @@ const voteOnGroupGovernanceProposal = useCallback(
 export function createGroupMessageActions(scope) {
   scope = enforceControllerScope('createGroupMessageActions', scope);
   const {
-    groupMailboxDraft,
+    groupMailboxDrafts,
     publishGroupMailboxEvent,
     sanitizeChatText,
-    setGroupMailboxDraft,
+    setGroupMailboxDrafts,
     setGroupMailboxMessages,
     setGroupMailboxStatus,
     toast,
   } = scope
 const sendGroupMailboxMessage = async (group) => {
-    const text = sanitizeChatText(groupMailboxDraft).trim();
+    const draft = groupMailboxDrafts[group.id] || '';
+    const text = sanitizeChatText(draft).trim();
     if (!text) return;
     try {
       await publishGroupMailboxEvent(group, {
@@ -673,7 +674,12 @@ const sendGroupMailboxMessage = async (group) => {
         text,
         expiresSeconds: 900,
       });
-      setGroupMailboxDraft('');
+      setGroupMailboxDrafts(previous => {
+        if (previous[group.id] !== draft) return previous;
+        const next = { ...previous };
+        delete next[group.id];
+        return next;
+      });
     } catch (error) {
       setGroupMailboxStatus({ state: 'failed', detail: error.message });
       toast(error.message, 'danger');

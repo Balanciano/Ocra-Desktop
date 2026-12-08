@@ -5,6 +5,8 @@ import path from 'node:path';
 import net from 'node:net';
 import WebSocket from 'ws';
 import { OcraClient } from '../sdk/ocra.mjs';
+import { parseGroupBootstrapInvite } from '../electron/groupBootstrap.mjs';
+import { groupInviteCode } from '../electron/groupInviteLink.mjs';
 const require = createRequire(import.meta.url);
 const root = path.resolve(import.meta.dirname, '..');
 const axeSource = await fs.readFile(require.resolve('axe-core/axe.min.js'), 'utf8');
@@ -359,22 +361,59 @@ try {
     await fs.writeFile(path.join(output, `page-${name.toLowerCase().replaceAll(' ', '-')}.png`), Buffer.from((await command('Page.captureScreenshot')).data, 'base64'));
     await auditView(name);
     if (name === 'Groups') {
+      await evaluate("[...document.querySelectorAll('.group-page-actions button')].find(button => button.textContent === 'Create group').click()");
+      await waitFor(() => evaluate("Boolean(document.querySelector('.group-create-form input'))"));
       await evaluate(`(() => {
-        const input = document.querySelector('.group-create input');
+        const input = document.querySelector('.group-create-form input');
         Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, 'Fixture group');
         input.dispatchEvent(new Event('input', { bubbles: true }));
       })()`);
-      await waitFor(() => evaluate("!document.querySelector('.group-create button').disabled"));
-      await evaluate("document.querySelector('.group-create button').click()");
+      await waitFor(() => evaluate("!document.querySelector('.group-create-form [type=submit]').disabled"));
+      await evaluate("document.querySelector('.group-create-form [type=submit]').click()");
       await waitFor(() => evaluate("Boolean(document.querySelector('.group-tabs'))"));
-      if (await evaluate("getComputedStyle(document.querySelector('.modal-scroll-header')).position") !== 'static') throw new Error('Group header must scroll with the dialog');
+      if (await evaluate("document.querySelector('.group-tabs [aria-selected=true]').textContent") !== 'Invites') throw new Error('Group creation did not open Invites');
       const activate = tab => evaluate(`[...document.querySelectorAll('.group-tabs > button')].find(button => button.textContent === ${JSON.stringify(tab)}).click()`);
       await activate('Members');
-      if (!(await evaluate("document.querySelector('[aria-modal=true] [role=tabpanel]:not([hidden])').innerText.includes('Approved voting member · You')"))) throw new Error('The group creator was not shown as an approved member');
+      if (!(await evaluate("document.querySelector('.group-room [role=tabpanel]:not([hidden])').innerText.includes('Approved voting member · You')"))) throw new Error('The group creator was not shown as an approved member');
       await activate('Invites');
-      if (await evaluate("document.querySelectorAll('[aria-modal=true] [role=tabpanel]:not([hidden])').length") !== 1) throw new Error('Group panels overlap');
-      if (!(await evaluate("[...document.querySelectorAll('[aria-modal=true] [role=tabpanel]:not([hidden]) button')].some(button => button.textContent.trim() === 'Copy private invite link')"))) throw new Error('The group creator cannot see the invite-link action');
-      await evaluate("document.querySelector('[aria-modal=true] button[aria-label=Close]').click()");
+      if (await evaluate("document.querySelectorAll('.group-room [role=tabpanel]:not([hidden])').length") !== 1) throw new Error('Group panels overlap');
+      if (!(await evaluate("[...document.querySelectorAll('.group-room [role=tabpanel]:not([hidden]) button')].some(button => button.textContent.trim() === 'Copy private invite link')"))) throw new Error('The group creator cannot see the invite-link action');
+      const backToGroups = () => evaluate("document.querySelector('.group-room-header [aria-label=\"Back to groups\"]').click()");
+      await backToGroups();
+      await waitFor(() => evaluate("document.activeElement?.matches('.group-card')"));
+      await evaluate("document.querySelector('[aria-label=\"Settings for Fixture group\"]').click()");
+      if (await evaluate("document.querySelector('.group-tabs [aria-selected=true]').textContent") !== 'Group settings') throw new Error('Group settings shortcut opened the wrong panel');
+      await backToGroups();
+      await evaluate("document.querySelector('.group-card').click()");
+      await waitFor(() => evaluate("document.activeElement?.matches('.group-room-header h2')"));
+      if (await evaluate("document.querySelector('.group-tabs [aria-selected=true]').textContent") !== 'Chat') throw new Error('Opening a group did not open its chat');
+      for (const width of [1380, 640, 320]) {
+        await command('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: false });
+        await settleFrame();
+        const fits = await evaluate(`(() => {
+          const room = document.querySelector('.workspace-detail > .group-room');
+          if (!room || document.querySelector('[aria-modal=true]')) return false;
+          const { clientWidth, clientHeight } = room.parentElement;
+          const bounds = room.getBoundingClientRect();
+          const composer = room.querySelector('.group-room-composer').getBoundingClientRect();
+          return Math.abs(bounds.width - clientWidth) <= 1 && Math.abs(bounds.height - clientHeight) <= 1 &&
+            composer.height > 0 && composer.bottom <= bounds.bottom &&
+            [...room.querySelectorAll('.group-room-header button')].every(button => {
+              const rect = button.getBoundingClientRect();
+              return rect.width > 0 && rect.left >= bounds.left && rect.right <= bounds.right;
+            });
+        })()`);
+        if (!fits) throw new Error(`Group chat does not fit its workspace at ${width}px`);
+        await auditView(`Group chat at ${width}px`);
+        if (width === 1380) await fs.writeFile(path.join(output, 'group-room.png'), Buffer.from((await command('Page.captureScreenshot')).data, 'base64'));
+      }
+      await command('Emulation.setDeviceMetricsOverride', { width: 1380, height: 900, deviceScaleFactor: 1, mobile: false });
+      await evaluate("document.querySelector('.group-room-header [aria-label=\"Group settings\"]').click()");
+      if (await evaluate("document.querySelector('.group-tabs [aria-selected=true]').textContent") !== 'Group settings') throw new Error('The chat header did not open group settings');
+      await activate('Chat');
+      await evaluate("document.querySelector('.group-room-header [aria-label=\"Copy invite\"]').click()");
+      if (await evaluate("document.querySelector('.group-tabs [aria-selected=true]').textContent") !== 'Invites') throw new Error('Copy invite did not open relay setup while offline');
+      await backToGroups();
     }
     if (name === 'Settings') {
       await evaluate("document.querySelector('[role=tab][aria-controls$=panel-appearance]').click()");
@@ -514,6 +553,42 @@ try {
   await evaluate(deleteMenuAction);
   await waitFor(() => evaluate('document.body.innerText.includes("The saved connection could not be deleted.")'));
   if (await evaluate('window.gpq.loadContacts().then(items => items.length)') !== savedCount) throw new Error('Deletion without trusted user confirmation changed the saved contacts');
+  const openWorkspace = name => evaluate(`[...document.querySelectorAll('.modern-nav button')].find(button => button.getAttribute('aria-label') === ${JSON.stringify(name)}).click()`);
+  await openWorkspace('Groups');
+  await evaluate("document.querySelector('[aria-label=\"Invites for Fixture group\"]').click()");
+  await evaluate("[...document.querySelectorAll('.group-setup-note button')].find(button => button.textContent === 'Network settings').click()");
+  await waitFor(() => evaluate("Boolean(document.querySelector('.network-mode-card'))"));
+  await evaluate("document.querySelector('.network-mode-card input[aria-label^=\"Use with my own VPN\"]').click()");
+  await evaluate("document.querySelector('[aria-modal=true] button.primary').click()");
+  await waitFor(() => evaluate("document.querySelector('.network-mode-state.direct') !== null"));
+  await evaluate("window.gpq.readText().then(text => { globalThis.testClipboardBeforeInvite = text; })");
+  try {
+    await openWorkspace('Groups');
+    await evaluate("document.querySelector('[aria-label=\"Invites for Fixture group\"]').click()");
+    await evaluate("[...document.querySelectorAll('.group-setup-note button')].find(button => button.textContent === 'Use suggested relays').click()");
+    await waitFor(() => evaluate("[...document.querySelectorAll('.group-room [role=tabpanel]:not([hidden]) button')].some(button => button.textContent.trim() === 'Copy private invite link' && !button.disabled)"));
+    await evaluate("document.querySelector('.group-tabs button[aria-controls$=panel-chat]').click()");
+    const copyInvite = `document.querySelector('.group-room-header [aria-label="Copy invite"]')`;
+    await evaluate(`${copyInvite}.click()`);
+    if (await evaluate("document.querySelector('.group-tabs [aria-selected=true]').textContent") !== 'Chat') throw new Error('Copy invite left the active chat');
+    await evaluate("document.querySelector('.group-tabs button[aria-controls$=panel-invite]').click()");
+    const result = await waitFor(() => evaluate("document.querySelector('.group-room [role=status].setting-note:is(.ok,.failed)')?.innerText"));
+    if (!result.startsWith('Link copied.')) throw new Error(`Group invite creation failed: ${result}`);
+    const link = await evaluate('window.gpq.readText()');
+    const invite = parseGroupBootstrapInvite(groupInviteCode(link));
+    if (!link.startsWith('ocra://group/join?invite=') || invite.groupName !== 'Fixture group' || invite.abusePolicy.publiclyPosted) {
+      throw new Error('The copied link did not describe a private invitation to the created group');
+    }
+    const savedCapabilityId = await evaluate('window.gpq.loadGroups().then(groups => groups.find(group => group.name === "Fixture group")?.bootstrapCapabilityId)');
+    if (savedCapabilityId !== invite.capabilityId) throw new Error('The group did not retain the copied invite capability');
+    await evaluate("document.querySelector('.group-tabs button[aria-controls$=panel-chat]').click()");
+    await evaluate(`${copyInvite}.click()`);
+    await waitFor(() => evaluate('document.body.innerText.includes("Group invite link copied")'));
+    if (await evaluate('window.gpq.readText()') !== link) throw new Error('Copying the private invite replaced the existing link');
+  } finally {
+    await evaluate("window.gpq.copyText(globalThis.testClipboardBeforeInvite).finally(() => { delete globalThis.testClipboardBeforeInvite; })");
+    await evaluate("window.gpq.setNetworkMode('paused')");
+  }
   await fs.writeFile(path.join(output, 'accessibility.json'), JSON.stringify(accessibility, null, 2));
   if (accessibility.some(view => view.violations.length)) throw new Error('Accessibility violations found. See test-results/redesign/accessibility.json');
   if (rendererErrors.length) throw new Error(`Renderer exceptions: ${rendererErrors.join('; ')}`);

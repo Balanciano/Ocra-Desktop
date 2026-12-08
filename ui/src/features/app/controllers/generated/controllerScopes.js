@@ -127,10 +127,10 @@ const controllerScopes = {
     "toast"
   ],
   "createGroupMessageActions": [
-    "groupMailboxDraft",
+    "groupMailboxDrafts",
     "publishGroupMailboxEvent",
     "sanitizeChatText",
-    "setGroupMailboxDraft",
+    "setGroupMailboxDrafts",
     "setGroupMailboxMessages",
     "setGroupMailboxStatus",
     "toast"

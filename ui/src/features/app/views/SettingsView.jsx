@@ -541,6 +541,7 @@ export default function SettingsView({ scope }) {
             hint="One wss:// relay per line. Automatic reconnection uses relay.primal.net and offchain.pub when this list is empty. Invitations and mailbox content remain encrypted."
           >
             <textarea
+              id="nostr-relays-settings"
               value={(prefsDraft.nostrRelays || []).join('\n')}
               onChange={(event) =>
                 setPrefsDraft({

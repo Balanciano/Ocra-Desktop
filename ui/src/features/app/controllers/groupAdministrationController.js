@@ -43,11 +43,7 @@ const publishGroupMulticastFile = async (group) => {
   };
 
   const createGroup = async () => {
-    if (!identity?.fingerprint)
-      return toast(
-        'The local post-quantum device identity is unavailable',
-        'danger',
-      );
+    if (!identity?.fingerprint) throw new Error('The local device identity is unavailable.');
     const id = uuid();
     const mailbox = await window.gpq.createGroupMailboxIdentity({
       groupId: id,
@@ -103,8 +99,7 @@ const publishGroupMulticastFile = async (group) => {
       group,
     ]);
     setGroupDraft({ name: '', permanent: true });
-    setProfileGroup(group);
-    toast('Encrypted live group mailbox created locally', 'success');
+    return group;
   };
 
   const createPublicGroupBootstrapInvite = async (group, publiclyPosted = true) => {
@@ -115,6 +110,7 @@ const publishGroupMulticastFile = async (group) => {
       if (!relays.length)
         throw new Error('Add at least one Nostr relay in Settings first');
       setGroupBootstrapStatus({
+        groupId: group.id,
         state: 'testing',
         detail: publiclyPosted
           ? 'Creating a single-use public invitation with post-quantum encryption and proof-of-work…'
@@ -139,31 +135,41 @@ const publishGroupMulticastFile = async (group) => {
         saved,
       ]);
       if (profileGroup?.id === saved.id) setProfileGroup(saved);
-      await publishGroupMailboxEvent(saved, {
-        kind: 'group_bootstrap_announce',
-        bootstrapPubkey: result.invite.bootstrapPubkey,
-        bootstrapKemPublicKey: result.group.bootstrapKemPublicKey,
-        bootstrapKemPrivateKey: result.group.bootstrapKemPrivateKey,
-        bootstrapCapability: result.group.bootstrapCapability,
-        bootstrapCapabilityId: result.group.bootstrapCapabilityId,
-        bootstrapAbusePolicy: result.group.bootstrapAbusePolicy,
-        bootstrapRelays: result.invite.relays,
-        inviteCreatedAt: result.invite.createdAt,
-        inviteExpiresAt: result.invite.expiresAt,
-        expiresSeconds: Math.max(
-          60,
-          Math.floor((result.invite.expiresAt - Date.now()) / 1000),
-        ),
-      });
       setGroupBootstrapInviteCode({ groupId: saved.id, code: result.inviteCode });
       await window.gpq.copyText(groupInviteLink(result.inviteCode));
+      let announcementFailed = false;
+      if (saved.members?.some(member => member.approved && !sameDeviceFingerprint(member.fingerprint, identity.fingerprint))) {
+        try {
+          await publishGroupMailboxEvent(saved, {
+            kind: 'group_bootstrap_announce',
+            bootstrapPubkey: result.invite.bootstrapPubkey,
+            bootstrapKemPublicKey: result.group.bootstrapKemPublicKey,
+            bootstrapKemPrivateKey: result.group.bootstrapKemPrivateKey,
+            bootstrapCapability: result.group.bootstrapCapability,
+            bootstrapCapabilityId: result.group.bootstrapCapabilityId,
+            bootstrapAbusePolicy: result.group.bootstrapAbusePolicy,
+            bootstrapRelays: result.invite.relays,
+            inviteCreatedAt: result.invite.createdAt,
+            inviteExpiresAt: result.invite.expiresAt,
+            expiresSeconds: Math.max(
+              60,
+              Math.floor((result.invite.expiresAt - Date.now()) / 1000),
+            ),
+          });
+        } catch {
+          announcementFailed = true;
+        }
+      }
       setGroupBootstrapStatus({
+        groupId: saved.id,
         state: 'ok',
-        detail: `${publiclyPosted ? 'Public' : 'Private'} invite link copied. Paste it in Ocra under Groups → Join a group. It expires ${new Date(result.invite.expiresAt).toLocaleString()}.`,
+        detail: announcementFailed
+          ? 'Link copied. Other members could not be notified. Keep Ocra open to receive join requests.'
+          : `Link copied. It expires ${new Date(result.invite.expiresAt).toLocaleString()}.`,
       });
       toast(`${publiclyPosted ? 'Public' : 'Private'} group invitation copied`, 'success');
     } catch (error) {
-      setGroupBootstrapStatus({ state: 'failed', detail: error.message });
+      setGroupBootstrapStatus({ groupId: group.id, state: 'failed', detail: error.message });
       toast(error.message, 'danger');
     }
   };
@@ -241,6 +247,7 @@ const publishGroupMulticastFile = async (group) => {
     try {
       if (!quiet)
         setGroupBootstrapStatus({
+          groupId: group.id,
           state: 'testing',
           detail: 'Checking relays through the bounded GPQG4 admission guard…',
         });
@@ -303,6 +310,7 @@ const publishGroupMulticastFile = async (group) => {
         const stats = activeGroup.bootstrapAbuseStats || result.abuseStats || {};
         const blocked = Number(stats.counters?.blockedTotal || 0);
         setGroupBootstrapStatus({
+          groupId: group.id,
           state: result.rotation ? 'failed' : 'ok',
           detail: result.rotation
             ? `Suspicious bootstrap traffic triggered automatic ML-KEM key and capability rotation. The old invitation is invalid. ${blocked} request(s) have been blocked.`
@@ -312,7 +320,7 @@ const publishGroupMulticastFile = async (group) => {
       return requests;
     } catch (error) {
       if (!quiet)
-        setGroupBootstrapStatus({ state: 'failed', detail: error.message });
+        setGroupBootstrapStatus({ groupId: group.id, state: 'failed', detail: error.message });
       return [];
     }
   };
@@ -389,13 +397,14 @@ const publishGroupMulticastFile = async (group) => {
       });
       setRole('host');
       setGroupBootstrapStatus({
+        groupId: group.id,
         state: 'ok',
         detail: `Post-quantum quorum admission for @${member.username || 'new member'} published inside NIP-59. The onion handoff expires in 15 minutes.`,
       });
     } catch (error) {
       publishedBootstrapAdmissionIdsRef.current.delete(commit.commitId);
       pendingBootstrapIntroductionsRef.current.delete(member.fingerprint);
-      setGroupBootstrapStatus({ state: 'failed', detail: error.message });
+      setGroupBootstrapStatus({ groupId: group.id, state: 'failed', detail: error.message });
       throw error;
     }
   };
@@ -428,6 +437,7 @@ const syncPendingPublicAdmission = async (group, quiet = false) => {
     try {
       if (!quiet)
         setGroupBootstrapStatus({
+          groupId: group.id,
           state: 'testing',
           detail: 'Checking for a quorum-signed admission notice…',
         });
@@ -517,6 +527,7 @@ const syncPendingPublicAdmission = async (group, quiet = false) => {
         }
         setRole('join');
         setGroupBootstrapStatus({
+          groupId: group.id,
           state: 'ok',
           detail: 'Quorum admission verified. Connecting through the responder’s temporary onion route for the post-quantum group-key handoff…',
         });
@@ -525,13 +536,14 @@ const syncPendingPublicAdmission = async (group, quiet = false) => {
       }
       if (!quiet)
         setGroupBootstrapStatus({
+          groupId: group.id,
           state: 'ok',
           detail: `No valid admission yet. ${result.respondingRelays || 0} relay(s) responded.`,
         });
       return false;
     } catch (error) {
       if (!quiet)
-        setGroupBootstrapStatus({ state: 'failed', detail: error.message });
+        setGroupBootstrapStatus({ groupId: group.id, state: 'failed', detail: error.message });
       return false;
     }
   };

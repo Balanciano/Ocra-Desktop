@@ -164,7 +164,7 @@ function createInitialState({ defaultPrefs, defaultNetworkPrivacy, sanitizeConve
         },
       groupMailboxMessages: {},
       groupGovernancePending: {},
-      groupMailboxDraft: '',
+      groupMailboxDrafts: {},
       groupMailboxStatus: {
           state: 'idle',
           detail: '',
@@ -403,7 +403,7 @@ const setterMaps = Object.freeze({
     groupBootstrapStatus: 'setGroupBootstrapStatus',
     groupMailboxMessages: 'setGroupMailboxMessages',
     groupGovernancePending: 'setGroupGovernancePending',
-    groupMailboxDraft: 'setGroupMailboxDraft',
+    groupMailboxDrafts: 'setGroupMailboxDrafts',
     groupMailboxStatus: 'setGroupMailboxStatus',
     groupCall: 'setGroupCall',
     incomingGroupCall: 'setIncomingGroupCall',

@@ -54,7 +54,13 @@ export default function SettingsSections({ children, navigationRequest }) {
     tabs.current[active]?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     if (!navigationRequest || normalized || active !== navigationRequest.category || handledRequest.current === navigationRequest) return;
     handledRequest.current = navigationRequest;
-    const target = navigationRequest.target === 'network-mode' ? panel?.querySelector('.network-mode-card') : panel;
+    const targets = {
+      'network-mode': '.network-mode-card',
+      'tor-service': '.tor-settings-card',
+      'nostr-relays': '#nostr-relays-settings'
+    };
+    const selector = targets[navigationRequest.target];
+    const target = (selector && panel?.querySelector(selector)) || panel;
     if (target) {
       target.scrollIntoView({ block: 'nearest' });
       const heading = target.querySelector('h2, h3');

@@ -4,7 +4,6 @@ import { CallOverlays } from './CallOverlays.jsx';
 import { LocalLinkOverlays } from './LocalLinkOverlays.jsx';
 import { SecurityOverlays } from './SecurityOverlays.jsx';
 import { ContactOverlays } from './ContactOverlays.jsx';
-import { GroupOverlays } from './GroupOverlays.jsx';
 import { ShellOverlays } from './ShellOverlays.jsx';
 
 export function AppOverlays({ scope }) {
@@ -15,7 +14,6 @@ export function AppOverlays({ scope }) {
       <LocalLinkOverlays scope={scope} />
       <SecurityOverlays scope={scope} />
       <ContactOverlays scope={scope} />
-      <GroupOverlays scope={scope} />
       <ShellOverlays scope={scope} />
     </>
   );

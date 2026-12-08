@@ -358,7 +358,7 @@ export function timeRemaining(ms) {
   return `${Math.ceil(minutes / 60)}h`;
 }
 
-export function Modal({ title, children, onClose, wide = false, scrollHeader = false }) {
+export function Modal({ title, children, onClose, wide = false, className = '' }) {
   const dialogRef = useRef(null);
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
@@ -383,8 +383,8 @@ export function Modal({ title, children, onClose, wide = false, scrollHeader = f
   }, []);
   return (
     <div className="modal-layer">
-      <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} className={`modal ${wide ? 'wide' : ''}`}>
-        <header className={scrollHeader ? 'modal-scroll-header' : undefined}>
+      <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} className={`modal ${wide ? 'wide' : ''} ${className}`}>
+        <header>
           <h2 id={titleId}>{title}</h2>
           {onClose && (
             <button

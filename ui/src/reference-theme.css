@@ -155,11 +155,58 @@ html:not([data-theme='light']) .settings-page{--settings-tab-active:#8fc8fa;--se
 @media(forced-colors:active){.settings-search:focus-within,.conversation-search:focus-within{border-color:Highlight;box-shadow:none;outline:2px solid Highlight;outline-offset:2px}.settings-page .settings-tabs>button[aria-selected='true']{background:Canvas;color:Highlight;border-bottom-color:Highlight}.settings-tabs>button:focus-visible{outline-color:Highlight}}
 html[data-theme='midnight']{--accent:#8fc8fa;--accent2:#62a7df;--active:#253f5c;--hover:#233d58;--focus:#8fc8fa}
 html[data-theme='crimson']{--bg0:#160e12;--bg1:#21141b;--bg2:#2a1922;--bg3:#301d27;--bg4:#432631;--line:#573743;--text:#fff1f3;--body:#f0d6dd;--muted:#d0acb6;--faint:#bd98a3;--accent:#ff9bad;--accent2:#e2778e;--hover:#43252f;--active:#532d3b;--focus:#ff9bad;--glass:rgba(33,20,27,.88)}
-.modal>header.modal-scroll-header{position:static}
-.group-tabs{display:flex;flex-wrap:wrap;gap:6px;margin-block:2px 12px}
-.group-tabs>button{flex:1 0 auto;min-width:0}
-.group-tabs>button[aria-selected='true']{color:var(--accent);background:var(--active);border-color:var(--accent)}
-.group-tabs~[hidden]{display:none!important}
+.group-page-actions,.group-button-row,.group-card-actions{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.group-list-card{display:flex;align-items:center;gap:8px;min-width:0}
+.group-list-card .contact-card{flex:1;align-self:stretch}
+.group-card-actions{flex-direction:column;flex-shrink:0}
+.groups-page button.group-card-action{width:34px;padding:6px}
+.groups-page .group-page-actions>button:not(.primary),.groups-page .group-card-actions>button,.groups-page .group-join button:not(.primary),:is(.group-dialog,.group-room [role=tabpanel]) button:not(.primary):not(.danger):not(.danger-text):not([role=tab]){
+  background:var(--bg3);border:1px solid var(--line);border-radius:8px;color:var(--text)
+}
+.groups-page .group-page-actions>button:not(.primary):hover,.groups-page .group-card-actions>button:hover,.groups-page .group-join button:not(.primary):hover,:is(.group-dialog,.group-room [role=tabpanel]) button:not(.primary):not(.danger):not(.danger-text):not([role=tab]):not(:disabled):hover{background:var(--hover)}
+:is(.group-dialog,.group-room [role=tabpanel]) button.primary,.groups-page .group-page-actions>button.primary,.groups-page .group-join button.primary{
+  background:var(--active);border:1px solid var(--line);border-radius:8px;color:var(--text);box-shadow:none;font-weight:650
+}
+:is(.group-dialog,.group-room [role=tabpanel]) button.primary:not(:disabled):hover,.groups-page .group-page-actions>button.primary:hover,.groups-page .group-join button.primary:not(:disabled):hover{border-color:var(--focus)}
+.group-dialog button svg,.group-card-action svg,.group-room [role=tabpanel] button svg{width:16px;height:16px;flex:none}
+.group-tabs{display:flex;flex-wrap:wrap;gap:4px;margin-block:2px 12px;border-bottom:1px solid var(--line)}
+.group-room .group-tabs>button{flex:0 0 auto;padding:8px 14px;background:transparent;color:var(--body);border:0;border-bottom:2px solid transparent;border-radius:0;box-shadow:none}
+.group-room .group-tabs>button:hover{background:var(--hover)}
+.group-room .group-tabs>button[aria-selected='true']{color:var(--text);border-bottom-color:var(--focus);font-weight:650}
+.group-room [role=tabpanel][hidden]{display:none!important}
+.group-setup-note,.group-advanced,.group-create-form,.groups-page .group-join{display:grid;gap:10px;min-width:0}
+.group-setup-note,.group-advanced{padding:12px;border:1px solid var(--line);border-radius:8px;background:var(--bg2)}
+.group-setup-note p{margin:0}
+.group-advanced summary{cursor:pointer;color:var(--text);font-size:var(--font-label)}
+.group-advanced[open]>summary{margin-bottom:10px}
+.group-advanced[open]>div+div{margin-top:10px}
+.groups-page .group-join textarea{display:block;width:100%;resize:vertical}
+.group-room{min-width:0;overflow:hidden}
+.group-room-header{flex-shrink:0;gap:12px}
+.group-room-header .conversation-heading>div{min-width:0}
+.modern-main-pane .group-room-header .header-actions button{display:inline-flex;justify-content:center;align-items:center;gap:6px;width:auto;padding:0 9px;font-size:var(--font-small)}
+.group-room-header .header-actions button:hover:not(:disabled){border-color:var(--focus)}
+.group-room .group-tabs{flex-shrink:0;flex-wrap:nowrap;overflow-x:auto;margin:0;padding-inline:12px;scrollbar-width:thin}
+.group-room>[role=tabpanel]{min-height:0;flex:1;overflow:auto;padding:16px 20px;margin:0}
+.group-room>[role=tabpanel] button:not(.danger-text){min-height:34px;padding:6px 10px;font-size:var(--font-label)}
+.group-room>[role=tabpanel] button>svg{vertical-align:middle}
+.group-room>.group-room-chat{display:flex;flex-direction:column;overflow:hidden;padding:0}
+.group-room .group-call-actions{flex:none;padding:8px 20px;border:0;border-bottom:1px solid var(--line);border-radius:0;background:var(--bg1)}
+.group-room .group-call-actions .group-setup-note{display:flex;align-items:center;flex-wrap:wrap;gap:6px;padding:0;border:0;background:transparent}
+.group-room .group-sync-button{margin-left:auto}
+.group-room-messages{display:flex;flex-direction:column;flex:1;min-height:0}
+.group-room-messages .saved-message-list{max-height:none;flex:1;min-height:0}
+.group-room-messages .empty-state{margin:auto;min-width:0}
+.group-room-composer{flex:none;margin-bottom:14px}
+.group-room-composer textarea{color:var(--text)}
+.group-room-messages>.setting-note{margin:0 20px 10px}
+@container workspace (max-width:540px){
+  .modern-main-pane .group-room-header .header-actions button{width:34px;padding:0}
+  .group-room-header .header-actions button>span{display:none}
+  .group-room .group-tabs{padding-inline:4px}
+  .group-room .group-tabs>button{padding-inline:8px}
+  .group-room .group-call-actions,.group-room>[role=tabpanel]:not(.group-room-chat){padding-inline:10px}
+}
 .group-management-actions{margin-top:12px}
 .saved-conversation-row .conversation-item>i.contact-online{width:7px;height:7px;border-radius:50%;background:var(--green)}
 .conversation-search .search-clear,.settings-page .settings-search .search-clear{display:grid;place-items:center;flex:0 0 28px;min-width:28px;width:28px;height:28px;min-height:28px;padding:0;border:0;border-radius:6px;background:transparent;color:var(--muted)}

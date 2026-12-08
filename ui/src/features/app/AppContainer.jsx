@@ -1,6 +1,7 @@
 import { requireFileHandle } from '../../fileAccess.js';
 import { applyTransferQueueUpdate } from '../../transferQueueUpdates.js';
 import { sameDeviceFingerprint } from '../../../../electron/deviceFingerprint.mjs';
+import { defaultReconnectRelays } from '../../../../electron/reconnectDefaults.mjs';
 import React, {
   useCallback,
   useEffect,
@@ -345,8 +346,8 @@ function App() {
     setGroupMailboxMessages,
     groupGovernancePending,
     setGroupGovernancePending,
-    groupMailboxDraft,
-    setGroupMailboxDraft,
+    groupMailboxDrafts,
+    setGroupMailboxDrafts,
     groupMailboxStatus,
     setGroupMailboxStatus,
     groupCall,
@@ -403,6 +404,9 @@ function App() {
     setDestructiveConfirm,
   } = useAppStores({ defaultPrefs, defaultNetworkPrivacy, sanitizeConversationPolicy, supportsPqMediaTransforms }).bindings;
   const ready = secure && localVerified && peerVerified;
+  const [groupRoomId, setGroupRoomId] = useState('');
+  const [groupProfileSection, setGroupProfileSection] = useState('chat');
+  const openedGroup = groups.find(group => group.id === groupRoomId);
   const pinnedVerificationRef = useRef('');
   useEffect(() => {
     if (!secure) { pinnedVerificationRef.current = ''; return; }
@@ -420,10 +424,18 @@ function App() {
   const latestSettingsRef = useRef(settings);
   latestSettingsRef.current = settings;
   useEffect(() => {
-    if (compromiseStatus.locked) setConversationDrafts({});
+    if (compromiseStatus.locked) {
+      setConversationDrafts({});
+      setGroupMailboxDrafts({});
+      setGroupRoomId('');
+    }
   }, [compromiseStatus.locked]);
   useEffect(() => window.gpq.onEvent(({ event }) => {
-    if (event === 'panicWiped' || event === 'compromiseModeActivated') setConversationDrafts({});
+    if (event === 'panicWiped' || event === 'compromiseModeActivated') {
+      setConversationDrafts({});
+      setGroupMailboxDrafts({});
+      setGroupRoomId('');
+    }
   }), []);
   useEffect(() => {
     const savedIds = new Set(contacts.map(contact => contact.id));
@@ -433,11 +445,16 @@ function App() {
   const runtimeRefs = useAppRuntimeRefs({ call, groupCall, groups, identity, managedOnion, messages, prefs, transferQueue });
 
   useEffect(() => {
-    if (!profileGroup) return;
+    if (!openedGroup) return;
     setGroupPolicyDraft(
-      sanitizeConversationPolicy(profileGroup.securityPolicy || {}),
+      sanitizeConversationPolicy(openedGroup.securityPolicy || {}),
     );
-  }, [profileGroup?.id, profileGroup?.securityPolicy]);
+  }, [openedGroup?.id, openedGroup?.securityPolicy]);
+  useEffect(() => {
+    const savedIds = new Set(groups.map(group => group.id));
+    setGroupMailboxDrafts(previous => Object.keys(previous).some(id => !savedIds.has(id))
+      ? Object.fromEntries(Object.entries(previous).filter(([id]) => savedIds.has(id))) : previous);
+  }, [groups]);
   const historyPersistence = useMemo(
     () => createRateLimitedSnapshotScheduler(
       ({ fingerprint, snapshot }) => window.gpq.replaceVolatileHistory(fingerprint, snapshot),
@@ -1495,6 +1512,7 @@ function App() {
     if (!openedGroupInvite || compromiseStatus.locked || !['home', 'workspace', 'home-settings'].includes(view)) return;
     setGroupBootstrapJoinCode(openedGroupInvite);
     setOpenedGroupInvite('');
+    setGroupRoomId('');
     setProfileGroup(null);
     setView('workspace');
     setTab('groups');
@@ -2312,10 +2330,10 @@ function App() {
     sendGroupMailboxFile,
     deleteGroupMailboxEvent,
   } = createGroupMessageActions({
-    groupMailboxDraft,
+    groupMailboxDrafts,
     publishGroupMailboxEvent,
     sanitizeChatText,
-    setGroupMailboxDraft,
+    setGroupMailboxDrafts,
     setGroupMailboxMessages,
     setGroupMailboxStatus,
     toast,
@@ -2540,7 +2558,7 @@ function App() {
     runtimeRefs.pendingBootstrapIntroductionsRef.current.delete(fingerprint);
     void runtimeRefs.relayGroupIntroductionsRef.current?.(group).catch((error) => {
       runtimeRefs.pendingBootstrapIntroductionsRef.current.set(fingerprint, groupId);
-      setGroupBootstrapStatus({ state: 'failed', detail: error.message });
+      setGroupBootstrapStatus({ groupId, state: 'failed', detail: error.message });
     });
   }, [peerDevice?.fingerprint, ready]);
 
@@ -2930,9 +2948,30 @@ function App() {
       transfers,
     }} />;
 
+  const openGroupProfile = (group, section = 'chat') => {
+    setGroupRoomId(group.id);
+    setGroupProfileSection(section);
+    setProfileGroup(group);
+  };
+  const closeGroupRoom = (restoreFocus = false) => {
+    setGroupRoomId('');
+    setProfileGroup(null);
+    if (restoreFocus) requestAnimationFrame(() => document.getElementById(`group-card-${groupRoomId}`)?.focus());
+  };
+  const configureGroupInviteRelays = async () => {
+    const current = runtimeRefs.prefsRef.current;
+    if (current.nostrRelays?.length) return;
+    const saved = await window.gpq.saveUiPreferences({ ...current, nostrRelays: [...defaultReconnectRelays] });
+    setPrefs(saved);
+    setPrefsDraft(previous => ({
+      ...previous,
+      nostrRelays: previous.nostrRelays?.length ? previous.nostrRelays : saved.nostrRelays
+    }));
+  };
   const groupsView = <GroupWorkspace scope={{
       Empty,
       Field,
+      Modal,
       Toggle,
       createGroup,
       groupBootstrapJoinCode,
@@ -2940,12 +2979,59 @@ function App() {
       groupDraft,
       groups,
       networkPaused,
+      openGroupProfile,
+      openSettings,
       setGroupBootstrapJoinCode,
       setGroupDraft,
-      setProfileGroup,
       submitPublicGroupJoinRequest,
       toast,
-    }} />;
+    }} room={openedGroup ? {
+    Field, networkPaused, prefs, toast, SecurityPolicyEditor,
+    formatTime, formatBytes, MarkdownLite, Empty, MAX_CHAT_CODE_UNITS, ready,
+    profileGroup: openedGroup,
+    closeGroupRoom,
+    groupProfileSection,
+    setGroupProfileSection,
+    openSettings,
+    configureGroupInviteRelays,
+    createOrRestoreManagedOnion,
+    groupPolicyDraft,
+    setGroupPolicyDraft,
+    groupEffectiveConversationPolicy,
+    submitGroupGovernanceProposal,
+    identity,
+    torNetworkEnabled,
+    groupCall,
+    managedOnion,
+    call,
+    startGroupCall,
+    groupMediaControllerRef: runtimeRefs.groupMediaControllerRef,
+    syncPendingPublicAdmission,
+    groupBootstrapPowDifficulty,
+    setGroupBootstrapPowDifficulty,
+    createPublicGroupBootstrapInvite,
+    syncPublicGroupJoinRequests,
+    groupBootstrapInviteCode,
+    groupBootstrapRequests,
+    proposePublicGroupAdmission,
+    groupBootstrapStatus,
+    groupGovernancePending,
+    governanceActionLabel,
+    voteOnGroupGovernanceProposal,
+    syncGroupMailboxGroup,
+    groupMailboxMessages,
+    deleteGroupMailboxEvent,
+    sendGroupMailboxFile,
+    groupMailboxDraft: groupMailboxDrafts[openedGroup.id] || '',
+    setGroupMailboxDraft: value => setGroupMailboxDrafts(previous => ({ ...previous, [openedGroup.id]: value })),
+    sendGroupMailboxMessage,
+    groupMailboxStatus,
+    removeGroup,
+    publishGroupMulticastFile,
+    proposeOwnGroupRouteUpdate,
+    inviteCurrentPeerToGroup,
+    relayGroupIntroductions,
+    } : null} />;
 
   const linksView = <LocalLinksView scope={{
       Field,
@@ -3048,15 +3134,6 @@ function App() {
 
   const activeGroupCallGroup = groups.find(
     (item) => item.id === groupCall.groupId,
-  );
-  const profileUsesScalableMediaRelay = Boolean(
-    profileGroup &&
-      ((prefs.trafficCamouflage === 'high-privacy' &&
-        prefs.highPrivacyGroupCalls === true &&
-        prefs.highPrivacyGroupRelayMode !== 'onion-mesh') ||
-        prefs.groupMediaTransport === 'scalable-relay' ||
-        (prefs.groupMediaTransport === 'auto' &&
-          (profileGroup.mediaRelays || []).length > 0)),
   );
   const groupCallStage = groupCall.state !== 'idle' && (
     <div className="call-stage group-call-stage">
@@ -3297,45 +3374,6 @@ function App() {
     answerRouteProposal,
     groupInvite,
     answerGroupInvite,
-    profileGroup,
-    setProfileGroup,
-    groupPolicyDraft,
-    setGroupPolicyDraft,
-    groupEffectiveConversationPolicy,
-    submitGroupGovernanceProposal,
-    identity,
-    torNetworkEnabled,
-    profileUsesScalableMediaRelay,
-    groupCall,
-    managedOnion,
-    call,
-    startGroupCall,
-    groupMediaControllerRef: runtimeRefs.groupMediaControllerRef,
-    syncPendingPublicAdmission,
-    groupBootstrapPowDifficulty,
-    setGroupBootstrapPowDifficulty,
-    createPublicGroupBootstrapInvite,
-    syncPublicGroupJoinRequests,
-    groupBootstrapInviteCode,
-    groupBootstrapRequests,
-    proposePublicGroupAdmission,
-    groupBootstrapStatus,
-    groupGovernancePending,
-    governanceActionLabel,
-    voteOnGroupGovernanceProposal,
-    syncGroupMailboxGroup,
-    groupMailboxMessages,
-    deleteGroupMailboxEvent,
-    sendGroupMailboxFile,
-    groupMailboxDraft,
-    setGroupMailboxDraft,
-    sendGroupMailboxMessage,
-    groupMailboxStatus,
-    removeGroup,
-    publishGroupMulticastFile,
-    proposeOwnGroupRouteUpdate,
-    inviteCurrentPeerToGroup,
-    relayGroupIntroductions,
     destructiveConfirm,
     setDestructiveConfirm,
     wipeAllConnections,

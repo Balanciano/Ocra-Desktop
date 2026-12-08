@@ -8,8 +8,10 @@ import {
   BondedTransferKeySchema,
   BootstrapAbuseStatsSchema,
   BootstrapInviteResultSchema,
-  BootstrapPublishResultSchema,
-  BootstrapSyncResultSchema,
+  BootstrapPublishAdmissionResultSchema,
+  BootstrapPublishJoinResultSchema,
+  BootstrapSyncAdmissionsResultSchema,
+  BootstrapSyncRequestsResultSchema,
   CommonSchemas,
   CompromiseModeStatusSchema,
   ConnectivityTestSchema,
@@ -205,8 +207,6 @@ const RecoveryCodesFileSchema = fileHandleOrNull
 const DiagnosticsExportSchema = fileHandleOrNull
 const MagnetSchema = schema.string({ maximum: 4096, pattern: /^magnet:\?/ })
 const OfflineKeySchema = brands.VaultHandle
-const BootstrapSyncRequestSchema = BootstrapSyncResultSchema
-const BootstrapSyncAdmissionSchema = BootstrapSyncResultSchema
 const MailboxPublishSchema = MailboxPublishResultSchema
 const MailboxSyncSchema = MailboxSyncResultSchema
 const TorControlTestSchema = ConnectivityTestSchema
@@ -334,10 +334,10 @@ export const endpointResponseSchemas = new Map([
   ['mediaRelay:stats', MediaRelayStatusSchema],
   ['mediaRelay:disconnect', mediaRelayStatusOrNull],
   ['groups:bootstrapCreateInvite', BootstrapInviteResultSchema],
-  ['groups:bootstrapPublishJoin', BootstrapPublishResultSchema],
-  ['groups:bootstrapSyncRequests', BootstrapSyncRequestSchema],
-  ['groups:bootstrapPublishAdmission', BootstrapPublishResultSchema],
-  ['groups:bootstrapSyncAdmissions', BootstrapSyncAdmissionSchema],
+  ['groups:bootstrapPublishJoin', BootstrapPublishJoinResultSchema],
+  ['groups:bootstrapSyncRequests', BootstrapSyncRequestsResultSchema],
+  ['groups:bootstrapPublishAdmission', BootstrapPublishAdmissionResultSchema],
+  ['groups:bootstrapSyncAdmissions', BootstrapSyncAdmissionsResultSchema],
   ['groups:bootstrapAbuseStats', BootstrapAbuseStatsSchema],
   ['privacy:deleteManagedFiles', PrivacyDeleteSchema],
   ['privacy:setContentProtection', boolean],

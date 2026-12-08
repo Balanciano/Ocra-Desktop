@@ -1,6 +1,7 @@
-import React, { useId, useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import { sameDeviceFingerprint } from '../../../../../electron/deviceFingerprint.mjs';
 import { groupInviteLink } from '../../../../../electron/groupInviteLink.mjs';
+import NavIcon from '../../../visuals/NavIcon.jsx';
 import { estimateHighPrivacyGroupBandwidth } from '../../../highPrivacyGroupCall.js';
 import { estimateHighPrivacyRelayBandwidth } from '../../../highPrivacyRelayProtocol.js';
 
@@ -8,11 +9,9 @@ const groupTabs = [
   ['chat', 'Chat'], ['invite', 'Invites'], ['members', 'Members'], ['settings', 'Group settings'],
 ];
 
-export function GroupOverlays({ scope }) {
+export function GroupRoom({ scope }) {
   const {
-    Modal,
     Field,
-    request,
     networkPaused,
     prefs,
     toast,
@@ -24,14 +23,18 @@ export function GroupOverlays({ scope }) {
     MAX_CHAT_CODE_UNITS,
     ready,
     profileGroup,
-    setProfileGroup,
+    closeGroupRoom,
+    groupProfileSection,
+    setGroupProfileSection,
+    openSettings,
+    configureGroupInviteRelays,
+    createOrRestoreManagedOnion,
     groupPolicyDraft,
     setGroupPolicyDraft,
     groupEffectiveConversationPolicy,
     submitGroupGovernanceProposal,
     identity,
     torNetworkEnabled,
-    profileUsesScalableMediaRelay,
     groupCall,
     managedOnion,
     call,
@@ -64,13 +67,45 @@ export function GroupOverlays({ scope }) {
     relayGroupIntroductions,
   } = scope;
   const tabId = useId();
-  const [selection, setSelection] = useState(null);
-  const activeTab = selection && selection.groupId === profileGroup?.id ? selection.tab : 'chat';
-  const invite = groupBootstrapInviteCode?.groupId === profileGroup?.id ? groupBootstrapInviteCode?.code : '';
+  const headingRef = useRef(null);
+  const [preparing, setPreparing] = useState('');
+  const activeTab = groupProfileSection;
+  useEffect(() => headingRef.current?.focus(), [profileGroup.id]);
+  const invite = groupBootstrapInviteCode?.groupId === profileGroup?.id &&
+    !profileGroup?.bootstrapConsumedRequestId && Number(profileGroup?.bootstrapInviteExpiresAt) > Date.now()
+    ? groupBootstrapInviteCode.code : '';
+  const canReusePrivate = Boolean(invite && !profileGroup?.bootstrapAbusePolicy?.publiclyPosted);
+  const inviteStatus = groupBootstrapStatus.groupId === profileGroup?.id ? groupBootstrapStatus : null;
+  const hasRelays = Boolean(prefs.nostrRelays?.length);
   const approved = Boolean(profileGroup?.members?.some(
     member => member.approved && sameDeviceFingerprint(member.fingerprint, identity?.fingerprint),
   ));
-  const selectTab = tab => setSelection({ groupId: profileGroup.id, tab });
+  const selectTab = setGroupProfileSection;
+  function copyPrivateInvite() {
+    if (profileGroup.bootstrapPending) {
+      selectTab('invite');
+      return;
+    }
+    if (inviteStatus?.state === 'testing') return;
+    if (approved && profileGroup.mailboxSecret && canReusePrivate) {
+      void window.gpq.copyText(groupInviteLink(invite)).then(() => toast('Group invite link copied', 'success'))
+        .catch(error => toast(error.message, 'danger'));
+    } else if (approved && profileGroup.mailboxSecret && !networkPaused && hasRelays) {
+      void createPublicGroupBootstrapInvite(profileGroup, false);
+    } else {
+      selectTab('invite');
+    }
+  }
+  const showSettings = (category, target) => {
+    closeGroupRoom();
+    openSettings(category, target);
+  };
+  async function prepare(kind, operation) {
+    setPreparing(kind);
+    try { await operation(); }
+    catch (error) { toast(error.message, 'danger'); }
+    finally { setPreparing(''); }
+  }
   const navigateTabs = (event, current) => {
     if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
     event.preventDefault();
@@ -83,103 +118,93 @@ export function GroupOverlays({ scope }) {
   const panel = tab => ({ id: `${tabId}-panel-${tab}`, role: 'tabpanel', hidden: activeTab !== tab, tabIndex: 0, 'aria-labelledby': `${tabId}-tab-${tab}` });
   const highPrivacyEstimate = estimateHighPrivacyGroupBandwidth(prefs, Math.max(2, profileGroup?.members?.length || 2));
   const highPrivacyRelayEstimate = estimateHighPrivacyRelayBandwidth(prefs, Math.max(2, profileGroup?.members?.filter((member) => member.approved).length || 2));
+  const highPrivacy = prefs.trafficCamouflage === 'high-privacy';
+  const relayCount = profileGroup?.mediaRelays?.length || 0;
+  const scalable = highPrivacy ? prefs.highPrivacyGroupRelayMode !== 'onion-mesh' :
+    prefs.groupMediaTransport === 'scalable-relay' || (prefs.groupMediaTransport === 'auto' && relayCount > 0);
+  const explicitRelay = !highPrivacy && prefs.groupMediaTransport === 'relay';
+  const onionMesh = torNetworkEnabled && !scalable && !explicitRelay;
+  const minimumRelays = highPrivacy && prefs.highPrivacyGroupRelayMode === 'split-trust' ? 2 : 1;
+  const callIssue = networkPaused ? 'network' :
+    !approved || !profileGroup?.mailboxSecret ? 'approval' :
+    call.state !== 'idle' ? 'other-call' :
+    highPrivacy && prefs.highPrivacyGroupCalls !== true ? 'high-privacy' :
+    scalable && relayCount < minimumRelays ? 'media-relays' :
+    torNetworkEnabled && !hasRelays ? 'signaling' :
+    onionMesh && !managedOnion.active ? 'onion' : '';
+  const callHelp = {
+    network: 'Enable networking to start a call.',
+    approval: 'Calls are available after your device receives approved membership and the group key.',
+    'other-call': 'End your current call to start a group call.',
+    'high-privacy': 'Enable group calls in your high-privacy settings.',
+    'media-relays': `This call mode needs ${minimumRelays === 1 ? 'a quorum-approved media relay' : 'two quorum-approved media relays'}.`,
+    signaling: 'Add a Nostr relay for group call signaling over Tor.',
+    onion: 'Start your Tor onion service to make encrypted group calls.'
+  };
   return (
-    <>
-    {profileGroup && (
-      <Modal
-        title="Encrypted group"
-        onClose={() => { setSelection(null); setProfileGroup(null); }}
-        wide
-        scrollHeader
-      >
-        <div className="contact-profile">
-          <div className="profile-identity">
-            <span className="avatar large">
+    <section className="saved-conversation group-room" aria-labelledby={`${tabId}-heading`}>
+      <header className="channel-header modern-channel-header group-room-header">
+        <div className="header-actions">
+          <button type="button" aria-label="Back to groups" title="Back to groups" onClick={() => closeGroupRoom(true)}>
+            <NavIcon name="back" /><span>Back</span>
+          </button>
+        </div>
+        <div className="conversation-heading">
+            <span className="avatar peer" aria-hidden="true">
               {profileGroup.name[0]?.toUpperCase()}
             </span>
             <div>
-              <h2>{profileGroup.name}</h2>
-              <p>
-                {profileGroup.permanent
-                  ? 'Permanent group'
-                  : 'Ephemeral group'}{' '}
-                · content key v{profileGroup.mailboxKeyVersion || 1} · route
-                bundle v{profileGroup.mailboxRouteVersion || 1}
-              </p>
-              <small>
-                Created{' '}
-                {new Date(
-                  profileGroup.createdAt || Date.now(),
-                ).toLocaleString()}
-                {profileGroup.lastKeyRotationAt
-                  ? ` · rotated ${new Date(profileGroup.lastKeyRotationAt).toLocaleString()}`
-                  : ''}
-              </small>
+              <h2 ref={headingRef} id={`${tabId}-heading`} tabIndex={-1}>{profileGroup.name}</h2>
+              <span>{profileGroup.bootstrapPending ? 'Approval pending' : 'Encrypted group'}</span>
             </div>
-          </div>
+        </div>
+        <div className="header-actions">
+          <button type="button" title={profileGroup.bootstrapPending ? 'Check admission' : 'Copy invite'}
+            aria-label={profileGroup.bootstrapPending ? 'Check admission' : 'Copy invite'}
+            disabled={inviteStatus?.state === 'testing'} onClick={copyPrivateInvite}>
+            <NavIcon name="links" /><span>{profileGroup.bootstrapPending ? 'Check admission' : 'Copy invite'}</span>
+          </button>
+          <button type="button" title="Group settings" aria-label="Group settings" onClick={() => selectTab('settings')}>
+            <NavIcon name="settings" /><span>Settings</span>
+          </button>
+        </div>
+      </header>
           <div className="group-tabs" role="tablist" aria-label="Group sections">
             {groupTabs.map(([tab, label], index) => <button key={tab} type="button" role="tab"
               id={`${tabId}-tab-${tab}`} aria-selected={activeTab === tab} tabIndex={activeTab === tab ? 0 : -1}
               aria-controls={`${tabId}-panel-${tab}`} onClick={() => selectTab(tab)}
               onKeyDown={event => navigateTabs(event, index)}>{label}</button>)}
           </div>
-          <div {...panel('chat')}>
+          <div {...panel('chat')} className="group-room-chat">
           <div className="group-call-actions">
-            {torNetworkEnabled && !profileUsesScalableMediaRelay && groupCall.state === 'idle' && (
-              <p
-                className={`setting-note ${managedOnion.active && (prefs.nostrRelays || []).length ? '' : 'failed'}`}
-              >
-                Tor group media uses one independent authenticated onion
-                session per participant pair. A running managed onion and at
-                least one Nostr relay are required; direct WebRTC and UDP are
-                not used.
-              </p>
-            )}
-            {profileUsesScalableMediaRelay && groupCall.state === 'idle' && (
-              <p className={`setting-note ${(profileGroup.mediaRelays || []).length ? '' : 'failed'}`}>
-                Scalable mode encrypts each sender stream once and routes ciphertext through the quorum-approved relay order: {(profileGroup.mediaRelays || []).join(' · ') || 'none configured'}.
-              </p>
-            )}
-            {prefs.trafficCamouflage === 'high-privacy' && (
-              <p className={`setting-note ${prefs.highPrivacyGroupCalls === true ? '' : 'failed'}`}>
+            {highPrivacy && prefs.highPrivacyGroupCalls === true && (
+              <details className="group-advanced"><summary>Call bandwidth estimate</summary><p className="setting-note">
                 {prefs.highPrivacyGroupCalls === true
                   ? prefs.highPrivacyGroupRelayMode === 'onion-mesh'
                     ? `High-privacy onion mesh: ${highPrivacyEstimate.outgoingMbps.toFixed(2)} Mbps outbound and ${highPrivacyEstimate.incomingMbps.toFixed(2)} Mbps inbound for ${highPrivacyEstimate.participantCount} participants.`
                     : `${prefs.highPrivacyGroupRelayMode === 'split-trust' ? 'Split-trust relay' : 'One-relay privacy'} mode: ${highPrivacyRelayEstimate.oneRelay.outgoingMbps.toFixed(2)} Mbps outbound and ${highPrivacyRelayEstimate.oneRelay.incomingMbps.toFixed(2)} Mbps inbound per device with ${highPrivacyRelayEstimate.batchSlots} constant slots. Pairwise onion would use ${highPrivacyRelayEstimate.pairwise.combinedMbps.toFixed(2)} Mbps combined per device. Lifecycle changes occur only on ${Number(prefs.highPrivacyGroupEpochMs || 2000) / 1000}-second epochs.`
                   : 'High-privacy group calls are explicitly disabled in Settings.'}
-              </p>
+              </p></details>
             )}
             {groupCall.state === 'idle' ? (
               <>
-                <button
-                  disabled={
-                    networkPaused ||
-                    (torNetworkEnabled &&
-                      !profileUsesScalableMediaRelay &&
-                      (!managedOnion.active ||
-                        !(prefs.nostrRelays || []).length)) ||
-                    !profileGroup.mailboxSecret ||
-                    call.state !== 'idle'
-                  }
-                  onClick={() => void startGroupCall(profileGroup, 'voice')}
-                >
-                  Start encrypted voice call
-                </button>
-                <button
-                  className="primary"
-                  disabled={
-                    networkPaused ||
-                    (torNetworkEnabled &&
-                      !profileUsesScalableMediaRelay &&
-                      (!managedOnion.active ||
-                        !(prefs.nostrRelays || []).length)) ||
-                    !profileGroup.mailboxSecret ||
-                    call.state !== 'idle'
-                  }
-                  onClick={() => void startGroupCall(profileGroup, 'video')}
-                >
-                  Start encrypted video call
-                </button>
+                <div className="group-button-row">
+                  <button disabled={Boolean(callIssue)} onClick={() => void startGroupCall(profileGroup, 'voice')}><NavIcon name="phone" /> Voice call</button>
+                  <button disabled={Boolean(callIssue)} onClick={() => void startGroupCall(profileGroup, 'video')}><NavIcon name="video" /> Video call</button>
+                </div>
+                {callIssue && <div className="group-setup-note">
+                  <p role="status">{callHelp[callIssue]}</p>
+                  {callIssue === 'network' && <button onClick={() => showSettings()}>Network settings</button>}
+                  {callIssue === 'signaling' && <button onClick={() => selectTab('invite')}>Set up relays</button>}
+                  {callIssue === 'high-privacy' && <button onClick={() => showSettings('media')}>Voice and video settings</button>}
+                  {callIssue === 'media-relays' && <button onClick={() => selectTab('settings')}>Group settings</button>}
+                  {callIssue === 'onion' && <>
+                    <button disabled={Boolean(preparing)} onClick={() => void prepare('onion', async () => {
+                      if (!await createOrRestoreManagedOnion(false)) throw new Error('Could not start the onion service. Open Tor settings for details.');
+                    })}>{preparing === 'onion' ? 'Starting…' : 'Start onion service'}</button>
+                    <button onClick={() => showSettings('network', 'tor-service')}>Tor settings</button>
+                  </>}
+                </div>}
               </>
             ) : groupCall.groupId === profileGroup.id ? (
               <>
@@ -198,28 +223,10 @@ export function GroupOverlays({ scope }) {
             ) : (
               <p>Another encrypted group call is active.</p>
             )}
+            <button className="group-sync-button" onClick={() => void syncGroupMailboxGroup(profileGroup)}
+              disabled={!profileGroup.mailboxSecret || networkPaused}>Sync messages</button>
           </div>
-          <section className="mailbox-panel group-mailbox-panel">
-            <header>
-              <div>
-                <h3>Shared encrypted group multicast</h3>
-                <p>
-                  The group uses one shared authenticated Nostr publication
-                  identity and one shared signed BEP44 object namespace. A
-                  sender publishes each file or media frame once at the
-                  application layer; approved recipients retrieve and reseed
-                  the same encrypted object through a bounded-fanout overlay.
-                  Membership, routes, and key changes are quorum committed and
-                  do not depend on a creator remaining online.
-                </p>
-              </div>
-              <button
-                onClick={() => void syncGroupMailboxGroup(profileGroup)}
-                disabled={!profileGroup.mailboxSecret || networkPaused}
-              >
-                Sync now
-              </button>
-            </header>
+          <div className="group-room-messages">
             {!profileGroup.mailboxSecret ? (
               <Empty
                 icon="🔐"
@@ -228,7 +235,7 @@ export function GroupOverlays({ scope }) {
               />
             ) : (
               <>
-                <div className="mailbox-events">
+                <div className="mailbox-events saved-message-list" role="log" aria-label="Group messages">
                   {(groupMailboxMessages[profileGroup.id] || []).filter(
                     (item) => !['delete', 'receipt'].includes(item.kind),
                   ).length ? (
@@ -294,16 +301,22 @@ export function GroupOverlays({ scope }) {
                     <Empty
                       icon="🫂"
                       title="No group messages yet"
-                      detail="Approved members can publish concurrently without occupying the one-peer native session."
+                      detail="Send a message to start the conversation."
                     />
                   )}
                 </div>
-                <div className="mailbox-composer">
+                <form className="saved-composer group-room-composer" onSubmit={event => {
+                  event.preventDefault();
+                  if (!networkPaused && groupMailboxDraft.trim()) void sendGroupMailboxMessage(profileGroup);
+                }}>
                   <button
+                    type="button"
+                    title="Attach file"
+                    aria-label="Attach file"
                     disabled={networkPaused}
                     onClick={() => void sendGroupMailboxFile(profileGroup)}
                   >
-                    ＋
+                    <NavIcon name="attachment" />
                   </button>
                   <textarea
                     disabled={networkPaused}
@@ -313,15 +326,24 @@ export function GroupOverlays({ scope }) {
                       setGroupMailboxDraft(event.target.value)
                     }
                     placeholder={`Message ${profileGroup.name}`}
+                    aria-label="Group message"
+                    onKeyDown={event => {
+                      if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing && event.keyCode !== 229) {
+                        event.preventDefault();
+                        event.currentTarget.form.requestSubmit();
+                      }
+                    }}
                   />
                   <button
                     className="primary"
+                    type="submit"
+                    title="Send message"
+                    aria-label="Send message"
                     disabled={!groupMailboxDraft.trim() || networkPaused}
-                    onClick={() => void sendGroupMailboxMessage(profileGroup)}
                   >
-                    Send
+                    <NavIcon name="send" />
                   </button>
-                </div>
+                </form>
               </>
             )}
             {groupMailboxStatus.detail && (
@@ -329,19 +351,13 @@ export function GroupOverlays({ scope }) {
                 {groupMailboxStatus.detail}
               </p>
             )}
-          </section>
+          </div>
           </div>
           <section {...panel('invite')} className="mailbox-panel">
             <header>
               <div>
                 <h3>Invite people</h3>
-                <p>
-                  Approved members can publish an expiring single-use GPQG4 capability. Public codes can require proof-of-work; private codes remain proof-of-work free unless suspicious traffic forces a stronger replacement.
-                  Applicants send ML-KEM-768 sealed requests inside NIP-59, existing
-                  members approve them through quorum governance, and any
-                  available member can send a post-quantum admission notice
-                  before completing the hybrid post-quantum onion handoff.
-                </p>
+                <p>Share a single-use link. When the recipient asks to join, review their request here.</p>
               </div>
             </header>
             {profileGroup.bootstrapPending ? (
@@ -353,7 +369,7 @@ export function GroupOverlays({ scope }) {
                     void syncPendingPublicAdmission(profileGroup)
                   }
                 >
-                  Check quorum admission
+                  Check admission
                 </button>
                 <span className="setting-note">
                   Request {profileGroup.bootstrapPendingRequestId || 'pending'}
@@ -361,6 +377,31 @@ export function GroupOverlays({ scope }) {
               </div>
             ) : approved && profileGroup.mailboxSecret ? (
               <>
+                {networkPaused ? <div className="group-setup-note">
+                  <p>Turn on networking to create an invite link.</p>
+                  <button onClick={() => showSettings()}>Network settings</button>
+                </div> : !hasRelays && <div className="group-setup-note">
+                  <p>Invite links need a Nostr relay to carry encrypted join requests.</p>
+                  <div className="group-button-row">
+                    <button className="primary" disabled={Boolean(preparing)} onClick={() => void prepare('relays', configureGroupInviteRelays)}>
+                      {preparing === 'relays' ? 'Saving…' : 'Use suggested relays'}
+                    </button>
+                    <button onClick={() => showSettings('privacy', 'nostr-relays')}>Configure relays</button>
+                  </div>
+                  <small>Suggested relays are relay.primal.net and offchain.pub.</small>
+                </div>}
+                <div className="group-button-row">
+                  <button className="primary" disabled={inviteStatus?.state === 'testing' || (!canReusePrivate && (networkPaused || !hasRelays))}
+                    onClick={copyPrivateInvite}>
+                    <NavIcon name="links" /> Copy private invite link
+                  </button>
+                  {ready && <button onClick={() => void inviteCurrentPeerToGroup(profileGroup).catch(error => toast(error.message, 'danger'))}>
+                    Invite verified connection
+                  </button>}
+                  {profileGroup.bootstrapEnabled && <button disabled={networkPaused || !profileGroup.bootstrapSecret}
+                    onClick={() => void syncPublicGroupJoinRequests(profileGroup)}>Check join requests</button>}
+                </div>
+                <details className="group-advanced"><summary>Advanced invite options</summary>
                 <div className="field-grid">
                   <Field label="Public invitation proof-of-work">
                     <select
@@ -369,7 +410,6 @@ export function GroupOverlays({ scope }) {
                         setGroupBootstrapPowDifficulty(Number(event.target.value))
                       }
                     >
-                      <option value={0}>Disabled</option>
                       <option value={16}>Moderate · 16 bits</option>
                       <option value={18}>Recommended · 18 bits</option>
                       <option value={20}>Strong · 20 bits</option>
@@ -377,37 +417,16 @@ export function GroupOverlays({ scope }) {
                     </select>
                   </Field>
                 </div>
-                <div className="button-row">
+                <div className="group-button-row">
+                  {invite && <button disabled={networkPaused || !hasRelays || inviteStatus?.state === 'testing'}
+                    onClick={() => void createPublicGroupBootstrapInvite(profileGroup, false)}>Replace private invite</button>}
                   <button
-                    disabled={networkPaused || groupBootstrapStatus.state === 'testing' || !(prefs.nostrRelays || []).length}
-                    onClick={() =>
-                      void createPublicGroupBootstrapInvite(profileGroup, false)
-                    }
-                  >
-                    Copy private invite link
-                  </button>
-                  <button
-                    disabled={networkPaused || groupBootstrapStatus.state === 'testing' || !(prefs.nostrRelays || []).length}
+                    disabled={networkPaused || inviteStatus?.state === 'testing' || !hasRelays}
                     onClick={() =>
                       void createPublicGroupBootstrapInvite(profileGroup, true)
                     }
                   >
                     Copy public invite link
-                  </button>
-                  {ready && <button onClick={() => void inviteCurrentPeerToGroup(profileGroup).catch(error => toast(error.message, 'danger'))}>
-                    Invite verified connection
-                  </button>}
-                  <button
-                    disabled={
-                      networkPaused ||
-                      !profileGroup.bootstrapEnabled ||
-                      !profileGroup.bootstrapSecret
-                    }
-                    onClick={() =>
-                      void syncPublicGroupJoinRequests(profileGroup)
-                    }
-                  >
-                    Sync join requests
                   </button>
                 </div>
                 {profileGroup.bootstrapEnabled && (
@@ -446,7 +465,7 @@ export function GroupOverlays({ scope }) {
                 )}
                 {invite && (
                   <div className="code-box compact">
-                    <span>Share the link privately so only the intended person can use it.</span>
+                    <span>Anyone with the invitation can request to join.</span>
                     <button onClick={() => void window.gpq.copyText(groupInviteLink(invite))
                       .then(() => toast('Group invite link copied', 'success'))
                       .catch(error => toast(error.message, 'danger'))}>Copy link again</button>
@@ -455,6 +474,7 @@ export function GroupOverlays({ scope }) {
                       .catch(error => toast(error.message, 'danger'))}>Copy invite code</button>
                   </div>
                 )}
+                </details>
                 {(groupBootstrapRequests[profileGroup.id] || []).length ? (
                   <div className="mailbox-events">
                     {(groupBootstrapRequests[profileGroup.id] || []).map(
@@ -496,7 +516,7 @@ export function GroupOverlays({ scope }) {
                   </div>
                 ) : (
                   <p className="setting-note">
-                    No unprocessed public join request is currently loaded.
+                    No join requests to review.
                   </p>
                 )}
               </>
@@ -505,9 +525,9 @@ export function GroupOverlays({ scope }) {
                 {approved ? 'This device has not received the committed group key yet.' : 'This device needs approved membership before it can invite anyone.'}
               </p>
             )}
-            {groupBootstrapStatus.detail && (
-              <p className={`setting-note ${groupBootstrapStatus.state}`}>
-                {groupBootstrapStatus.detail}
+            {inviteStatus?.detail && (
+              <p className={`setting-note ${inviteStatus.state}`} role="status">
+                {inviteStatus.detail}
               </p>
             )}
           </section>
@@ -746,9 +766,6 @@ export function GroupOverlays({ scope }) {
             )}
           </div>
           </div>
-        </div>
-      </Modal>
-    )}
-    </>
+    </section>
   );
 }

@@ -802,43 +802,43 @@ export function createRendezvousOperations(context) {
   }
 
   async function createGroupGovernanceProposal(value = {}) {
-      const context = await context.localGroupGovernanceIdentity(value.group, value.localFingerprint);
-      const signer = context.governanceSigner(context.local);
+      const memberIdentity = await context.localGroupGovernanceIdentity(value.group, value.localFingerprint);
+      const signer = context.governanceSigner(memberIdentity.local);
       const proposal = await context.createGovernanceProposalWithSigner({
-          group: context.group,
+          group: memberIdentity.group,
           action: value.action,
           payload: value.payload || {},
-          localFingerprint: context.localFingerprint,
+          localFingerprint: memberIdentity.localFingerprint,
           signerHandle: signer.handle,
           signer,
           lifetimeMs: value.lifetimeMs,
-          rotateKeys: async (rotation) => await context.nativeGovernanceRotation(context.group, rotation.proposalId, rotation.keyVersion, rotation.members)
+          rotateKeys: async (rotation) => await context.nativeGovernanceRotation(memberIdentity.group, rotation.proposalId, rotation.keyVersion, rotation.members)
       });
-      const vote = await context.createGovernanceVoteWithSigner({ group: context.group, proposal, approve: true, localFingerprint: context.localFingerprint, signerHandle: signer.handle, signer });
-      return { group: context.group, proposal, vote, threshold: context.governanceThreshold(context.group, proposal.action, proposal.payload || {}) };
+      const vote = await context.createGovernanceVoteWithSigner({ group: memberIdentity.group, proposal, approve: true, localFingerprint: memberIdentity.localFingerprint, signerHandle: signer.handle, signer });
+      return { group: memberIdentity.group, proposal, vote, threshold: context.governanceThreshold(memberIdentity.group, proposal.action, proposal.payload || {}) };
   }
 
   async function createGroupGovernanceVote(value = {}) {
-      const context = await context.localGroupGovernanceIdentity(value.group, value.localFingerprint);
-      const signer = context.governanceSigner(context.local);
-      return { vote: await context.createGovernanceVoteWithSigner({ group: context.group, proposal: value.proposal, approve: Boolean(value.approve), localFingerprint: context.localFingerprint, signerHandle: signer.handle, signer }) };
+      const memberIdentity = await context.localGroupGovernanceIdentity(value.group, value.localFingerprint);
+      const signer = context.governanceSigner(memberIdentity.local);
+      return { vote: await context.createGovernanceVoteWithSigner({ group: memberIdentity.group, proposal: value.proposal, approve: Boolean(value.approve), localFingerprint: memberIdentity.localFingerprint, signerHandle: signer.handle, signer }) };
   }
 
   async function finalizeGroupGovernance(value = {}) {
-      const context = await context.localGroupGovernanceIdentity(value.group, value.localFingerprint);
-      const signer = context.governanceSigner(context.local);
-      return { commit: await context.createGovernanceCommitWithSigner({ group: context.group, proposal: value.proposal, votes: value.votes, localFingerprint: context.localFingerprint, signerHandle: signer.handle, signer }) };
+      const memberIdentity = await context.localGroupGovernanceIdentity(value.group, value.localFingerprint);
+      const signer = context.governanceSigner(memberIdentity.local);
+      return { commit: await context.createGovernanceCommitWithSigner({ group: memberIdentity.group, proposal: value.proposal, votes: value.votes, localFingerprint: memberIdentity.localFingerprint, signerHandle: signer.handle, signer }) };
   }
 
   async function applyGroupGovernance(value = {}) {
-      const context = await context.localGroupGovernanceIdentity(value.group, value.localFingerprint);
-      const oldContentHandle = context.group.mailboxSecret;
-      const oldRoutingHandle = context.group.mailboxRoutingSecret;
+      const memberIdentity = await context.localGroupGovernanceIdentity(value.group, value.localFingerprint);
+      const oldContentHandle = memberIdentity.group.mailboxSecret;
+      const oldRoutingHandle = memberIdentity.group.mailboxRoutingSecret;
       const applied = await context.applyGovernanceCommitWithKeyOpener({
-          group: context.group,
+          group: memberIdentity.group,
           commit: value.commit,
-          localFingerprint: context.localFingerprint,
-          openKeyPackage: async (packageContext) => await context.nativeVaultCrypto.openGroupKeyPackage(context.local.signerHandle, packageContext.packageValue, Buffer.from(packageContext.aad, 'utf8'), packageContext.keyVersion, { persistent: true, label: `group:${context.group.id}:epoch:${packageContext.keyVersion}` })
+          localFingerprint: memberIdentity.localFingerprint,
+          openKeyPackage: async (packageContext) => await context.nativeVaultCrypto.openGroupKeyPackage(memberIdentity.local.signerHandle, packageContext.packageValue, Buffer.from(packageContext.aad, 'utf8'), packageContext.keyVersion, { persistent: true, label: `group:${memberIdentity.group.id}:epoch:${packageContext.keyVersion}` })
       });
       if (applied.deleted) {
           if (context.secureVaultHandlePattern.test(oldContentHandle))
@@ -852,14 +852,14 @@ export function createRendezvousOperations(context) {
           await context.nativeVaultCrypto.destroy(oldContentHandle).catch(() => { });
       if (group.mailboxRoutingSecret !== oldRoutingHandle && context.secureVaultHandlePattern.test(oldRoutingHandle))
           await context.nativeVaultCrypto.destroy(oldRoutingHandle).catch(() => { });
-      const localMember = (group.members || []).find(member => member.fingerprint === context.localFingerprint);
+      const localMember = (group.members || []).find(member => member.fingerprint === memberIdentity.localFingerprint);
       if (localMember && group.mailboxRoutingSecret) {
           const identity = await loadOrCreateNostrRendezvousIdentity();
-          const route = await context.nativeGroupMailboxIdentity(identity, group.id, group.mailboxRoutingSecret, context.localFingerprint);
+          const route = await context.nativeGroupMailboxIdentity(identity, group.id, group.mailboxRoutingSecret, memberIdentity.localFingerprint);
           group = context.completeAutonomousGroupRecord({
               ...group,
               members: [
-                  ...(group.members || []).filter(member => member.fingerprint !== context.localFingerprint),
+                  ...(group.members || []).filter(member => member.fingerprint !== memberIdentity.localFingerprint),
                   { ...localMember, mailboxNostrPubkey: route.nostrPubkey, mailboxMagnetDht: route.magnetDht }
               ]
           });
@@ -1022,13 +1022,13 @@ export function createRendezvousOperations(context) {
   }
 
   async function publishGroupBootstrapAdmissionMain(value = {}) {
-      const context = await context.localGroupGovernanceIdentity(value.group, value.localFingerprint);
+      const memberIdentity = await context.localGroupGovernanceIdentity(value.group, value.localFingerprint);
       try {
           const commit = value.commit || {};
           const previous = commit.previousState || {};
           const verificationGroup = context.completeAutonomousGroupRecord({
-              id: context.group.id,
-              name: previous.name || context.group.name,
+              id: memberIdentity.group.id,
+              name: previous.name || memberIdentity.group.name,
               ownerFingerprint: '',
               governanceVersion: 1,
               governanceMode: 'quorum',
@@ -1039,30 +1039,30 @@ export function createRendezvousOperations(context) {
               governanceVotes: [],
               governanceCommits: [],
               permanent: true,
-              createdAt: context.group.createdAt,
+              createdAt: memberIdentity.group.createdAt,
               mailboxKeyVersion: Number(previous.mailboxKeyVersion || 1),
-              members: (Array.isArray(previous.members) ? previous.members : []).map(member => ({ ...member, approved: true, endpoints: {}, mailboxMagnetDht: '', addedAt: context.group.createdAt }))
+              members: (Array.isArray(previous.members) ? previous.members : []).map(member => ({ ...member, approved: true, endpoints: {}, mailboxMagnetDht: '', addedAt: memberIdentity.group.createdAt }))
           });
           if (!context.verifyGovernanceCommit(verificationGroup, commit) || commit?.proposal?.action !== 'add_member')
               throw new Error('A valid quorum admission commit is required');
-          if (context.group.governanceStateHash !== commit.resultingStateHash || context.group.governanceEpoch !== Number(commit.epoch) + 1)
+          if (memberIdentity.group.governanceStateHash !== commit.resultingStateHash || memberIdentity.group.governanceEpoch !== Number(commit.epoch) + 1)
               throw new Error('The local group has not applied the admission commit');
           const admittedFingerprint = context.normalizeDeviceFingerprint(commit.proposal.payload?.member?.fingerprint);
-          if (!admittedFingerprint || !(context.group.members || []).some(member => member.approved && member.fingerprint === admittedFingerprint))
+          if (!admittedFingerprint || !(memberIdentity.group.members || []).some(member => member.approved && member.fingerprint === admittedFingerprint))
               throw new Error('The admitted member is not present in the committed local group state');
           const bootstrap = commit.proposal.payload?.bootstrap || {};
           if (!bootstrap.requestId || !bootstrap.replyPubkey || !context.normalizeBootstrapKemPublicKey(bootstrap.replyKemPublicKey))
               throw new Error('The admission commit is not linked to a post-quantum public bootstrap request');
           return await context.publishGroupAdmissionNotice({
-              groupId: context.group.id,
+              groupId: memberIdentity.group.id,
               requestId: bootstrap.requestId,
               recipientPubkey: bootstrap.replyPubkey,
               recipientKemPublicKey: bootstrap.replyKemPublicKey,
-              responderFingerprint: context.localFingerprint,
+              responderFingerprint: memberIdentity.localFingerprint,
               commit,
               inviteCode: value.inviteCode,
-              relays: context.group.bootstrapRelays,
-              senderHandle: context.local.signerHandle,
+              relays: memberIdentity.group.bootstrapRelays,
+              senderHandle: memberIdentity.local.signerHandle,
               nostr: context.nativeBootstrapNostrOperations,
               expiresSeconds: value.expiresSeconds,
               kem: context.bootstrapKemProvider,

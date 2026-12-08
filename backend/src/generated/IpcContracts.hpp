@@ -2834,6 +2834,7 @@ struct GroupsBootstrapCreateInviteRequest {
 struct GroupsBootstrapCreateInviteResponse {
     QString inviteCode{};
     QCborMap invite{};
+    QCborMap group{};
 };
 
 struct GroupsBootstrapPublishJoinRequest {
@@ -2844,12 +2845,16 @@ struct GroupsBootstrapPublishJoinRequest {
 };
 
 struct GroupsBootstrapPublishJoinResponse {
-    bool ok{};
-    std::optional<QString> eventId;
-    std::optional<QVector<QString>> accepted;
-    std::optional<qint64> failed;
-    std::optional<QString> requestId;
-    std::optional<qint64> expiresAt;
+    QString eventId{};
+    QVector<QString> accepted{};
+    qint64 failed{};
+    QCborMap request{};
+    QCborMap protection{};
+    QCborMap invite{};
+    QString replyPubkey{};
+    QString replyKemPublicKey{};
+    QString replyKemPrivateKey{};
+    QCborMap temporaryMailbox{};
 };
 
 struct GroupsBootstrapSyncRequestsRequest {
@@ -2860,10 +2865,14 @@ struct GroupsBootstrapSyncRequestsRequest {
 };
 
 struct GroupsBootstrapSyncRequestsResponse {
-    QVector<QCborValue> requests{};
-    std::optional<QVector<QCborValue>> admissions;
-    std::optional<qint64> rejected;
-    std::optional<QString> cursor;
+    QVector<QCborMap> requests{};
+    qint64 respondingRelays{};
+    QString bootstrapPubkey{};
+    QCborValue consumedCapabilityId{};
+    QString consumedRequestId{};
+    QCborMap abuseStats{};
+    QCborMap group{};
+    std::optional<QCborMap> rotation{};
 };
 
 struct GroupsBootstrapPublishAdmissionRequest {
@@ -2875,12 +2884,10 @@ struct GroupsBootstrapPublishAdmissionRequest {
 };
 
 struct GroupsBootstrapPublishAdmissionResponse {
-    bool ok{};
-    std::optional<QString> eventId;
-    std::optional<QVector<QString>> accepted;
-    std::optional<qint64> failed;
-    std::optional<QString> requestId;
-    std::optional<qint64> expiresAt;
+    QString eventId{};
+    QVector<QString> accepted{};
+    qint64 failed{};
+    QCborMap payload{};
 };
 
 struct GroupsBootstrapSyncAdmissionsRequest {
@@ -2891,10 +2898,10 @@ struct GroupsBootstrapSyncAdmissionsRequest {
 };
 
 struct GroupsBootstrapSyncAdmissionsResponse {
-    QVector<QCborValue> requests{};
-    std::optional<QVector<QCborValue>> admissions;
-    std::optional<qint64> rejected;
-    std::optional<QString> cursor;
+    QVector<QCborMap> notices{};
+    qint64 respondingRelays{};
+    QCborMap invite{};
+    std::optional<QCborMap> abuseStats{};
 };
 
 struct GroupsBootstrapAbuseStatsRequest {
