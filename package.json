@@ -1,0 +1,45 @@
+{
+  "name": "ocra",
+  "version": "1.0.67",
+  "private": true,
+  "type": "module",
+  "main": "electron/main.mjs",
+  "description": "Ocra private desktop messaging, calls, and file sharing",
+  "scripts": {
+    "start": "node scripts/start.mjs",
+    "dev": "node scripts/dev.mjs",
+    "build:ui": "vite build",
+    "build:windows": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build_windows.ps1",
+    "dist:win": "npm run verify:release && powershell -NoProfile -ExecutionPolicy Bypass -File scripts/package_windows.ps1",
+    "verify:release": "node scripts/verify_release.mjs",
+    "dist:linux": "bash scripts/package_linux.sh",
+    "check": "node scripts/check.mjs",
+    "test:electron": "node scripts/test_electron_renderer_preload.mjs",
+    "test:desktop": "node scripts/test_redesign_desktop.mjs",
+    "test:native-live": "node scripts/test_native_live.mjs",
+    "test:media-live": "node scripts/test_media_live.mjs",
+    "generate:ipc": "node scripts/generate_ipc_bindings.mjs",
+    "generate:renderer-scopes": "node scripts/generate_renderer_controller_scopes.mjs",
+    "relay:serve": "node relay/mediaRelayServer.mjs",
+    "repackage:win": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/repackage_windows.ps1 -Launch"
+  },
+  "dependencies": {
+    "openpgp": "6.3.1",
+    "react": "19.1.0",
+    "react-dom": "19.1.0",
+    "socks-proxy-agent": "^8.0.0",
+    "ws": "^8.23.1"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.11.1",
+    "@vitejs/plugin-react": "4.4.1",
+    "electron": "42.11.16",
+    "playwright": "1.56.1",
+    "vite": "6.4.6"
+  },
+  "author": "Ocra contributors",
+  "productName": "Ocra",
+  "engines": {
+    "node": ">=22.12.0"
+  }
+}

@@ -1,0 +1,11 @@
+Ocra 1.0.53 — higher-throughput file delivery and IPC-rate stabilization
+
+- Increased native GPQSeed/2 block size from 12 KiB to 256 KiB, preserving 1 MiB SHA-256 verified pieces.
+- Under Maximum traffic camouflage, reduced fixed-cell padding amplification by sending fewer, larger encrypted blocks.
+- Required both peers to run 1.0.53 for the newly advertised blockBytes value.
+- Stopped the renderer-ready event from firing on each React effect resubscription.
+- Coalesced encrypted history writes and transfer queue persistence at most once every two seconds in each instance.
+- Kept IPC authorization quotas, Tor-only policy, and cryptographic protection enabled.
+- Added a regression for queue pacing, renderer readiness, and native block size.
+
+Testing: Run npm run check, build:ui and Windows native CTest locally. No live throughput measurements have been made for this package.

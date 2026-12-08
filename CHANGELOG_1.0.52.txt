@@ -1,0 +1,9 @@
+Ocra 1.0.52 — file-transfer completion recovery
+
+- Keep optional high-privacy file-completion padding best-effort. Failure to enqueue cover records before or after a final control message must not turn a successfully queued completion message into a failed transfer.
+- Retry an outstanding file_complete every 30 seconds for at most five attempts inside the existing 180-second final-verification deadline. Stop retrying after acknowledgement, transfer replacement, or session shutdown.
+- Reply to duplicate file_complete messages using a five-minute, single-transfer verification-result cache. Match both transfer ID and sender digest, and clear the cache when the session ends.
+- Preserve a verified destination copy even if deleting its temporary source fails. Report the cleanup failure without reporting a corrupted file or discarding a correctly verified destination.
+- Add scripts/test_transfer_final_ack_recovery.mjs; 149 source checks, 53 test programs passed.
+
+Known limits: No successful native Windows file-transfer session has been observed in the supplied 1.0.51 diagnostics. The native Windows build and live completed transfer must be verified on a Windows client. In high-privacy mode, skipped optional padding under congestion reduces constant-rate traffic uniformity; encryption and configured Tor routing remain in use.

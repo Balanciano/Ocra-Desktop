@@ -1,0 +1,11 @@
+Ocra 1.0.53 end-to-end transfer performance test
+
+1. Install the same 1.0.53 package on both Client A and Client B. Preserve the existing profiles.
+2. In Settings, keep Network Mode Tor. To compare speed, run once with Traffic camouflage Maximum on both clients and once with Balanced on both clients; reconnect after a setting change.
+3. Confirm both clients have Upload bandwidth limit = 0 and Download bandwidth limit = 0 if you want an uncapped benchmark.
+4. Send a 2,542,725-byte PNG from Client A. Accept it on Client B. Time from acceptance until receiver displays Verified, not until the sender bar reads 100%.
+5. Repeat three times and record the median seconds plus observed file SHA-256.
+6. Test the reverse direction and a 10 MiB uncompressible file.
+7. If a transfer fails, export both diagnostic reports after failure and share both with the matching transfer ID.
+
+The improvement is based on protocol analysis. The actual Tor circuit, disk speed, CPU and available bandwidth will affect measured performance. Balanced reduces traffic padding and is not equivalent to Maximum for traffic camouflage.

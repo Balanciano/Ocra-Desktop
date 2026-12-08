@@ -1,0 +1,14 @@
+Ocra 1.0.48 — file-transfer diagnostic update
+
+- New Files > File transfer debugging section in both clients.
+- Live sender and receiver trace refreshes every 3 seconds.
+- Trace includes transfer UUID, command request/accept/rejection, Tor or direct transport, incoming offer, peer approval state, encrypted piece byte progress, pause, verified finish and failure reason.
+- Bounded progress logging limits redundant messages; source paths, private file contents and encryption keys are not added to new trace records.
+- Local queued uploads display why a native transfer has not started.
+- Stalls older than 30 seconds show stage-specific suggestions.
+- Existing Export diagnostic report includes structured transfer summaries and raw stage events; export both clients to identify where stages diverge.
+- Renderer event delivery errors include matching transfer IDs.
+- Added regression checks for trace creation, throttled progress, redaction, stalls, successful verification, and UI export linkage.
+- No changes to saved connections, message transport, identities or encryption algorithms.
+
+Note: source-level tests have passed on Linux. A Windows build and two-client live transfer have not been confirmed in this environment.

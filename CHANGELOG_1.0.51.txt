@@ -1,0 +1,13 @@
+Ocra 1.0.51
+
+- The two-client launcher waits for a main-window readiness signal from both clients.
+- Isolated test profiles write startup events, failures, and readiness files.
+- Startup failures now identify the failing stage instead of printing a false launch-success message.
+- Previous profile backups and encrypted state remain untouched during an ordinary update.
+- Empty decrypted-state responses now identify the native-vault interface and preserve state for investigation.
+- The startup error dialog directs the user to the log files instead of repeating a reset that has already failed.
+- A regression test covers success, failure, and stale readiness-file rejection.
+
+Not established: whether the user's current failure is due to a vault error,
+a renderer/GPU error, or another runtime issue. Windows end-to-end verification
+is required.

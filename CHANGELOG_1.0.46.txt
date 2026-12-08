@@ -1,0 +1,24 @@
+Ocra 1.0.46 | File-transfer reliability
+
+Confirmed symptom: both clients connect and exchange encrypted text, but file sending fails.
+
+Root cause identified in backend/src/session/TransferProtocol.cpp: pumpOutgoingTransfer() required an open rtc::DataChannel without checking onionTransport_. Tor onion sessions use QTcpSocket and have no WebRTC data channel. After the receiver accepted a valid file offer, the outgoing block sender immediately reported that the data channel closed. This prevented file blocks from reaching the peer.
+
+Changes:
+- Select Tor onion TCP or direct WebRTC at the point where file blocks are sent.
+- Check the active Tor socket and its encrypted write queue. Keep the existing WebRTC buffer check for direct connections.
+- Limit incoming work when the encrypted constant-rate/high-privacy queue is congested. Admit file blocks only when bounded buffers have capacity.
+- Handle direct-channel failures after releasing the session mutex so failure cleanup cannot recurse into that mutex.
+- Show an explicit notification if a file transfer fails, with the native failure reason.
+- Add a regression check covering transport selection, socket/backpressure checks, secure onion-frame routing, existing piece acknowledgement/final verification and visible UI failures.
+- Preserve saved identities, connections, contacts, message history and other client data during the normal update.
+
+Checks: The Node.js project source suite passed locally, including the new regression. Native Windows C++ compilation and a real Tor-onion file transfer between Windows clients were not performed here. The updater will run the Windows build, native tests, and packaged startup smoke check on the user's computer.
+
+Manual verification:
+1. Reconnect Client A and Client B and confirm that text messages work.
+2. Use Files > Add file to queue in Client A and select a small plain-text file.
+3. Accept the file offer on Client B in Messages.
+4. Confirm verified completion in Files on both clients and compare the received file contents.
+5. Repeat in the opposite direction and with larger image/video files.
+6. If a file fails, capture the displayed transfer error and share sanitized logs from both clients.

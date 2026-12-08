@@ -1,0 +1,16 @@
+Ocra 1.0.52 transfer verification
+
+1. Close older Ocra windows before running the updated two-client launcher.
+2. Run the updated launcher. Do not reset any test profile.
+3. Connect Client A and Client B over Tor. Confirm that the secure handshake completes.
+4. Send a small text file from Client A. In Client B, open Files and select Accept file.
+5. Wait until the receiver reports Verified. Confirm that the file exists and its bytes match the sender's file.
+6. Send the previously problematic 2,542,725-byte image. Accept on Client B.
+7. Wait for the final Verified result on both clients. The sender can repeat completion requests while awaiting the final reply.
+8. If it fails, export both .gpqdiag.json files after the failure appears, and include the exact on-screen transfer-failure message.
+9. Check sender logs for repeated final file verification requests or missing final verification. Check receiver logs for successful final commit, deferred temporary cleanup, or other terminal failure details.
+10. Confirm that earlier messages, connections, saved identities, and prior profile folders remain intact.
+
+A progress bar reaching 100% is not success. Success requires receiver SHA-256 verification, a final-file commit, and a matching successful acknowledgment on the sender.
+
+These checks must be carried out on Windows. The Linux source checks cannot establish a completed live transfer.

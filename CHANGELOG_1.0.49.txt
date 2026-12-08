@@ -1,0 +1,17 @@
+Ocra 1.0.49 - File offer acceptance usability and diagnostic correctness
+
+The receiving client proved it received the encrypted file offer on 2026-10-09 at 06:12:45 UTC. The sender and receiver reports showed no acceptIncoming request and no encrypted file-piece progress. This does not prove a transport failure; manual approval was not observed.
+
+Changes
+- Prominent Accept file and Decline actions are now present in Files for received pending offers.
+- Chat file-offer actions use descriptive labels instead of checkmark and cross symbols.
+- File transfer debugging explicitly tells receivers to accept an outstanding offer.
+- Canceled diagnostic-export dialogs correctly return null through a nullable IPC response.
+- High-volume filesystem capability issue/allowed events no longer evict transfer events from diagnostics.
+- Export redacts 56-character Tor onion addresses, names embedded in backend file-offer logs, and common local paths.
+- Read receipts skip locally restored history-only messages.
+
+Limitations
+- The reports contain no acceptIncoming request, so a live accepted transfer has not been observed or verified.
+- The repeated receiver-side encrypted-data-before-handshake messages remain unexplained and require a later capture if problems continue after explicitly accepting the file.
+- Run the Windows build and a real accepted transfer to confirm operational results.

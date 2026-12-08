@@ -1,0 +1,45 @@
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import vm from 'node:vm'
+import { createTransferEventObserver, summarizeTransferTrace } from '../electron/transferDiagnostics.mjs'
+
+const main = readFileSync(new URL('../electron/MainProcessRuntime.mjs', import.meta.url), 'utf8')
+const transfer = readFileSync(new URL('../backend/src/session/TransferProtocol.cpp', import.meta.url), 'utf8')
+const chat = readFileSync(new URL('../backend/src/session/ChatProtocol.cpp', import.meta.url), 'utf8')
+const scheduler = readFileSync(new URL('../backend/src/session/HighPrivacyScheduler.cpp', import.meta.url), 'utf8')
+const id = '8cdd7592-e923-4c4d-99c0-49c9f14855b7'
+const array = Array.from({ length: 350 }, (_, index) => ({ timestamp: new Date(1791609700000 + index).toISOString(), kind: index % 10 ? 'operation_authorization' : 'file_transfer_progress', details: { transferId: id, completed: index * 10, total: 3500, path: 'C:\\Users\\someone\\private.txt' } }))
+const first = main.indexOf('function sanitizeDiagnosticText(value) {')
+const last = main.indexOf('async function appendDiagnostic(', first)
+assert.ok(first >= 0 && last > first)
+const sanitizer = vm.runInNewContext(`${main.slice(first, last)}\n({normalizeDiagnosticValue})`)
+const unsafe = { events: array, transferTraces: [{ transferId: id, status: 'Failed' }] }
+const safe = sanitizer.normalizeDiagnosticValue(unsafe)
+safe.events = unsafe.events.map(entry => sanitizer.normalizeDiagnosticValue(entry))
+assert.equal(safe.events.length, 350)
+assert.equal(safe.events.at(-1).details.completed, 3490)
+assert.doesNotMatch(JSON.stringify(safe), /private\.txt|\\Users\\/)
+assert.match(main, /safeBundle\.events = bundle\.events\.map\(entry => normalizeDiagnosticValue\(entry\)\)/)
+assert.match(main, /transferTraces: summarizeTransferTrace\(transferDiagnosticBuffer\)/)
+assert.match(main, /if \(transferDiagnosticBuffer\.length > 512\)/)
+assert.match(main, /if \(kind === 'operation_authorization' && details\?\.outcome === 'allowed'/)
+const samples = []
+const observer = createTransferEventObserver((kind, details) => samples.push({ kind, details, timestamp: '2026-10-10T05:25:00.000Z' }), { records: new Map(), clock: () => 1791609900000 })
+observer.observe('incomingFile', { transferId: id, size: 2542725 })
+observer.observe('transferProgress', { transferId: id, sending: false, completed: 2542725, total: 2542725 })
+observer.observe('transferFinished', { transferId: id, sending: false, verified: false, detail: 'Final file commit failed' })
+const report = summarizeTransferTrace(samples)
+assert.equal(report[0].status, 'Failed')
+assert.match(report[0].diagnosis, /Final file commit failed/)
+const privacyBody = scheduler.slice(scheduler.indexOf('void PeerSession::constantCadenceTick() {'))
+assert.ok(privacyBody.indexOf('outstandingBytes >= maximumBacklog') < privacyBody.indexOf('highPrivacyQueue_.pop_front()'))
+assert.ok(privacyBody.indexOf('outstandingBytes >= maximumBacklog') < privacyBody.indexOf('crypto_->encrypt(126, envelope, &error)'))
+assert.match(privacyBody, /deferred a fixed-rate record without removing queued encrypted file data/)
+assert.match(transfer, /QTimer::singleShot\(180000, this, \[this, completionTransferId\]/)
+assert.match(transfer, /waiting for receiver SHA-256 verification and final file commit/)
+assert.match(chat, /QFile::copy\(incoming_->partialPath, completedPath\)/)
+assert.match(chat, /copyLength == incoming_->size/)
+assert.match(chat, /copyHash\.result\(\)\.toHex\(\)\) == incoming_->expectedSha256/)
+assert.match(chat, /Final SHA-256 verification failed/)
+assert.match(chat, /final file committed/)
+console.log('Transfer completion regressions passed: complete diagnostics export, event retention, Tor congestion guarding, extended ACK deadline, verified cross-volume commit and failure attribution')

@@ -1,0 +1,21 @@
+Ocra 1.0.47 — two-client live file test
+
+1. Launch Client A and Client B using UPDATE_AND_RUN_TWO_CLIENTS.bat and verify safety codes on both sides.
+2. Open Messages and exchange a plain text message.
+3. From Client A, select the paperclip or Files > Add file to queue, choose a new small plain-text file, and look for the outgoing file offer.
+4. On Client B, look for an incoming file card and select its check-mark Accept control. A queued file is not delivered until the recipient accepts it.
+5. In both Files pages watch status, progress, and transfer error text. If transfer succeeds, inspect the saved file and compare SHA-256 with the sender.
+6. Repeat with a file of at least 2 MiB and then in the reverse direction.
+
+When it fails, identify the precise stage:
+A. File never joins the queue: file picker, filesystem capability or inspection failed.
+B. File queued but never offered: queue/peer binding, policy, or native request failed.
+C. File offered on A but no card on B: encrypted control delivery or native renderer event routing failed.
+D. Card on B, acceptance fails: safety verification, receive directory or policy failed.
+E. Accepted on B but no progress: native sender transport/pump failed.
+F. Progress starts, then stalls: encrypted blocks, control acknowledgments, pacing or file writes failed.
+G. 100% reached without completion: file hash, file commit or final verified acknowledgment failed.
+
+For complete diagnosis, export diagnostics from both clients using the app's diagnostics export feature. Logs may contain sensitive metadata; review and redact before sharing. Do not share your private keys, recovery kit, onion service secret, or invite secrets.
+
+If an older offer is stuck, allow five minutes for the pending offer to expire or disconnect and reconnect both clients, then retry the file. Do not clear saved connections.

@@ -1,0 +1,22 @@
+Ocra 1.0.46 | Manual communication tests
+
+1. Run the one-line installation command in Windows Command Prompt. Build and startup checks must succeed before clients launch.
+2. Both clients start with networking paused unless a mode was previously saved. In Settings on Client A and Client B, enable Tor, finish its installation/startup, and use Test connection readiness. Fix any SOCKS5 or ControlPort failures before trying a connection.
+3. In Client A open Connect -> .onion -> Host onion session, select Create onion if needed, then Create GPQO2 invite. Copy this invitation. Keep Client A open.
+4. In Client B open Connect -> .onion -> Join onion session, paste the GPQO2 invite from Client A and select Connect through onion. Allow time for Tor publication. Wait for the secure-handshake status on both clients, compare the safety codes, and explicitly verify the peer identity.
+5. Send a short text message from A to B and from B to A. Confirm both arrive and check the status of each session.
+6. On A, open Files and select Add file to queue. Choose a small .txt file. The Tor file sender must not request a WebRTC data channel. Confirm it appears in the queue. On B, accept the incoming offer in Messages. Confirm the transfer finishes and its SHA-256 verification is shown.
+7. Repeat with .png and .mp4 files. Larger video files can take more time and require sufficient disk space. Video files are transferred as files; they are not auto-played in the conversation.
+8. Drop two or more files onto the active workspace and verify that every item appears in Files.
+9. Decline an offered file and confirm A receives a failure status without a loop of repeated offers. Use Retry only when reconnected to the original verified peer.
+10. Disconnect mid-transfer, restart, and check that the interrupted outgoing transfer is shown as failed and offers an explicit Retry action.
+11. Start a voice call and a video call. Check media permissions, local capture, remote playback, and end-call cleanup. Direct sessions use the app's existing protected WebRTC route; Tor sessions use the encrypted onion media route.
+12. For an error, collect D:\OcraClients\ClientA\electron.log and D:\OcraClients\ClientB\electron.log. Do not share encryption keys, credentials, or private user profile files.
+
+The local source checks do not replace this manual Windows test. They cannot establish that a live video call or file transfer works on every machine, network, and camera.
+
+To remove old failed connection records: open Settings -> Saved connections -> Clear all saved connections -> Confirm. Repeat separately on Client A and Client B. This clears saved contact cards, trusted devices and stored peer-identity history; it keeps the local identity, preferences, groups, and chat history.
+
+The user has confirmed working connections and text messages in 1.0.45. This update targets the Tor onion native file-block sender. A live transfer must still be verified on Windows.
+
+If a file still fails, take a screenshot of the failed transfer in Files on both clients, and collect the Electron/backend logs for the same transfer. A successful chat connection does not prove that the native file pump has started.

@@ -1,0 +1,22 @@
+Ocra 1.0.50 — October 10, 2026
+
+Source diagnosis:
+- The 1.0.49 receiver accepted a 2,542,725-byte file and reported 2,195,456 bytes (86.34%) at 05:22:25 UTC.
+- The exported event history was truncated to its first 256 entries and does not include the final failure. The direct cause therefore remains unconfirmed.
+
+Changes:
+- Guard fixed-size high-privacy Tor record generation against excessive queued transport bytes before consuming a queued logical frame or advancing the encryption ratchet.
+- Defer records rather than force a session failure during Tor congestion; emit a throttled congestion warning.
+- Keep encrypted file content in the logical queue until scheduled for transmission.
+- Allow 180 seconds for the final SHA-256 verification acknowledgment, instead of 30 seconds.
+- Mark outgoing 100% byte delivery as awaiting final verification rather than fully verified.
+- If moving a completed file fails, try a copy into an unoccupied destination and verify the copied length and SHA-256 before deleting the resumable partial.
+- Distinguish final flush, incomplete size, digest mismatch, and commit failure in the receiver verification result.
+- Preserve up to 1,000 recent diagnostic events in exports, plus a separate 512-entry native file-transfer trace.
+- Reduce routine authorization noise while retaining rejects and failures.
+
+Privacy note: In congested high-privacy Tor mode, fixed-rate records are deferred, so strictly constant-rate cover traffic is no longer guaranteed during congestion. Encryption and Tor routing remain enabled.
+
+Validation:
+- 148 source checks, 52 test programs passed.
+- Native Windows compilation, live Tor transport, and real end-to-end file commit are not verified on this Linux tool runtime.

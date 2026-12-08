@@ -1,0 +1,12 @@
+Ocra 1.0.49 receiver acceptance and transfer test
+
+1. Launch and securely connect both clients. Keep working contacts and identities; do not reset either profile.
+2. On sender Client A, open Files and add a small .txt file. Wait until an offer has been sent.
+3. On recipient Client B, open Files. Find the Incoming files waiting for your approval heading.
+4. Click Accept file. The Files page includes the full Accept file label; the Chat page also has it.
+5. Return to Files on both sides to check whether transfer progress begins and completes.
+6. Export diagnostics from both clients after the result. If it fails, include the matching transfer ID.
+7. Confirm the receiver-side diagnostic events contain file_transfer_command_started for acceptIncoming, file_transfer_command_completed or file_transfer_command_failed, transferState and transferProgress where applicable.
+8. If the receiver still logs Rejected encrypted data before the handshake completed, report the precise timestamp, whether both clients still show the secure session as verified, and whether the accept command completed.
+
+This release fixes a missing UI action and diagnostic bugs. A successful peer-to-peer file transfer has not been verified by source-level tests.

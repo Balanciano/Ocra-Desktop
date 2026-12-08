@@ -1,0 +1,21 @@
+Ocra 1.0.50 — End-to-end file transfer verification
+
+1. Run UPDATE_AND_RUN_TWO_CLIENTS.bat with the preserved ClientA and ClientB profiles.
+2. Establish and verify a Tor onion session. Do not clear existing connections.
+3. From Client A, send a 2.5 MiB PNG or other file. Accept in Client B > Files.
+4. Watch Files > File transfer debugging on both sides. A 100% progress display alone is not final verification.
+5. The receiver must show a verified final file commit. The sender must show a verified acknowledgment.
+6. Use the Files page to open or reveal the received file and compare its SHA-256 to the source.
+7. If any stage fails, export .gpqdiag.json from both clients immediately after the failure, not during progress.
+8. Match the transferId and look for 'finished', 'transfer_failed', 'sha256_verified', 'High-privacy Tor congestion', and final commit messages.
+9. Test an 8 MiB file, then a reverse transfer from Client B to Client A.
+
+Interpretation:
+- Encrypted block progress stalls: transport or privacy queue congestion.
+- Sender says 100% but waits for verification: receiver still needs to verify and commit.
+- Receiver reports final SHA-256 mismatch: corruption, missing block, or a source/receiver integrity error.
+- Receiver reports final file commit failure: destination file operation or permissions.
+- Sender reports final acknowledgment timeout: receiver completion acknowledgment was not observed within 180 seconds.
+
+Privacy:
+Diagnostics exclude chat contents, cryptographic keys, full paths, and onion addresses, but still contain operational metadata. Avoid public posting without review.

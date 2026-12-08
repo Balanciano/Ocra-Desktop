@@ -1,0 +1,12 @@
+Ocra 1.0.47 — file transfer recovery and diagnostics
+
+1. Sender releases a stuck outgoing transfer slot if the receiver does not accept an offer within five minutes. Existing queued files are not retried automatically.
+2. Source hash accounting remains idempotent if a piece is loaded again following retry or resume.
+3. Receiver does not call the encryption/send path while holding the native transfer lock when rejecting overlapping file offers.
+4. Receiver reports missing final verification acknowledgments in its log.
+5. File-picker errors appear as an actionable user-facing notification.
+6. New regression checks cover timeout, hash accounting and UI chooser error handling.
+
+Previous connection, identity, messages and configuration state are preserved.
+
+Limitations: No live two-Windows-client file transfer was performed inside this Linux authoring environment. A successful source check does not certify full file delivery.
