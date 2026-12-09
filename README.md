@@ -46,11 +46,11 @@ Settings groups options by category and provides a search box for finding a spec
 
 ## Getting started
 
-1. Open [GitHub Releases](../../releases), download the Windows x64 **setup `.exe`**, and run it. The installer is unsigned.
+1. Open [GitHub Releases](../../releases), download the Windows x64 **setup `.exe`**, and run it. A fresh installation defaults to `%LOCALAPPDATA%\Ocra`. The installer is unsigned.
 2. Choose a display name and networking mode during setup. Choose **Paused** if you want to explore offline.
 3. To connect, enable networking, select **Add a connection**, and follow the prompts to create or join an invitation. Compare safety codes with the other person before continuing.
 
-To update from the Windows app, open **Settings → Updates** and select **Check for updates**. If a newer stable release is available, select **Install**. Ocra checks the setup's SHA-256 against GitHub, closes, and opens Windows setup. Update requests use your selected Tor or direct route and are disabled while networking is paused.
+To update from the Windows app, open **Settings → Updates** and select **Check for updates**. If a newer stable release is available, select **Install**. Ocra saves Windows setup in the current installation folder, checks its SHA-256 against GitHub, and opens it. Setup defaults to upgrading that installation in place. Update requests use your selected Tor or direct route and are disabled while networking is paused.
 
 <details>
 <summary>See the first-run setup screen</summary>

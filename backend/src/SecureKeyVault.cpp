@@ -17,6 +17,7 @@
 #include <cmath>
 #include <cstring>
 #include <limits>
+#include <openssl/crypto.h>
 #include <openssl/evp.h>
 #include <openssl/hmac.h>
 #include <openssl/kdf.h>
@@ -457,8 +458,12 @@ bool SecureKeyVault::insert(QString handle, const QString& purpose, const QStrin
 }
 
 bool SecureKeyVault::insertSecure(QString handle, const QString& purpose, const QString& label, SecureMemory&& secret, bool persistent, qint64 expiresAt, std::uint64_t maxUses, QString* error) {
-    if (!validHandle(handle) || !validPurpose(purpose) || secret.empty() || !secret.locked() || secret.size() > MaximumSecretBytes || label.size() > 128 || entries_.size() >= MaximumEntries || entries_.contains(handle.toStdString())) {
-        if (error) *error = "The secure vault entry is invalid or the vault is full";
+    if (!validHandle(handle) || !validPurpose(purpose) || secret.empty() || !secret.locked() || secret.size() > MaximumSecretBytes || label.size() > 128 || entries_.contains(handle.toStdString())) {
+        if (error) *error = "The secure vault entry is invalid";
+        return false;
+    }
+    if (entries_.size() >= MaximumEntries) {
+        if (error) *error = "The secure vault is full";
         return false;
     }
     auto entry = std::make_unique<Entry>();
@@ -539,6 +544,17 @@ QString SecureKeyVault::derive(const QString& parentHandle, const QString& purpo
     if (!parent || bytes <= 0 || bytes > MaximumSecretBytes) return {};
     SecureMemory derived;
     if (!derived.allocate(static_cast<std::size_t>(bytes)) || !hkdfSha256(parent->secret.data(), parent->secret.size(), context, derived.data(), derived.size(), error) || !incrementUse(*parent, error)) return {};
+    // These long-lived routes are deterministic and their handles are reused by mailbox jobs.
+    const bool routeLabel = label.startsWith("group-shared:") || label.startsWith("group-mailbox:") ||
+        label.startsWith("nostr-author:") || label.startsWith("dht-author:");
+    if (persistent && expiresAt == 0 && maxUses == 0 && routeLabel && (purpose == "nostr-private" || purpose == "dht-private")) {
+        for (const auto& [key, entry] : entries_) {
+            Q_UNUSED(key);
+            if (entry->persistent && entry->expiresAt == 0 && entry->maxUses == 0 && entry->purpose == purpose &&
+                entry->label == label && entry->secret.size() == derived.size() &&
+                CRYPTO_memcmp(entry->secret.data(), derived.data(), derived.size()) == 0) return entry->handle;
+        }
+    }
     QString handle;
     do { handle = randomHandle(error); } while (!handle.isEmpty() && entries_.contains(handle.toStdString()));
     return !handle.isEmpty() && insertSecure(handle, purpose, label, std::move(derived), persistent, expiresAt, maxUses, error) ? handle : QString();

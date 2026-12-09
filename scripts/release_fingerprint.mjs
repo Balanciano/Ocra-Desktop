@@ -12,7 +12,7 @@ export async function releaseFingerprint(includeBuild = true) {
     }
   }
   for (const directory of ['electron', 'ui/src', 'ui/public', 'protocol', 'backend/src', 'backend/launcher', 'launcher-runtime', 'sdk', 'scripts', ...(includeBuild ? ['dist-ui'] : [])]) await walk(directory);
-  for (const file of ['build/icon.ico', 'build/icon.png', 'build/startup.html', 'LOCAL_API.md', 'ACCESSIBILITY.md', 'LICENSE', 'THIRD_PARTY_NOTICES.md']) files.push(file);
+  for (const file of ['build/icon.ico', 'build/icon.png', 'build/startup.html', 'build/package_windows_exe.nsi', 'LOCAL_API.md', 'ACCESSIBILITY.md', 'LICENSE', 'THIRD_PARTY_NOTICES.md']) files.push(file);
   files.push('package.json', 'package-lock.json', 'vite.config.mjs', 'node_modules/electron/dist/version');
   for (const binary of ['OcraBackend', 'OcraVault']) files.push(`backend-runtime/${binary}${process.platform === 'win32' ? '.exe' : ''}`);
   const hash = createHash('sha256');

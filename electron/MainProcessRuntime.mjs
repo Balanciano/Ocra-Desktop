@@ -548,7 +548,8 @@ async function nativeGroupMailboxIdentity(identity, groupIdValue, groupRoutingSe
   if (!secureVaultHandlePattern.test(String(groupRoutingSecret || ''))) throw new Error('The group mailbox routing key is not an opaque native handle')
   const scope = `GROUP:${groupId}:${localFingerprint}`
   const capability = await nativeVaultCrypto.hmac(groupRoutingSecret, Buffer.from(`GooglePQShare/GroupMailbox/capability/v2\0${groupId}`, 'utf8'))
-  const transport = await nativeTransportIdentityFromHandle(identity.nostrHandle, capability, scope, `group-mailbox:${groupId}:${localFingerprint}`)
+  const shortFingerprint = localFingerprint.length > 72 ? createHash('sha256').update(localFingerprint).digest('hex') : localFingerprint
+  const transport = await nativeTransportIdentityFromHandle(identity.nostrHandle, capability, scope, `group-mailbox:${groupId}:${shortFingerprint}`)
   const topicDigest = await nativeVaultCrypto.hmac(groupRoutingSecret, Buffer.from(`GooglePQShare/Mailbox/topic/v2\0group:${groupId}`, 'utf8'))
   return { signerHandle: transport.nostrHandle, nostrPubkey: transport.nostrPubkey, dhtSignerHandle: transport.dhtHandle, magnetDht: transport.magnetDht, capability, topic: Buffer.from(topicDigest, 'base64url').toString('hex') }
 }
@@ -1278,7 +1279,7 @@ function completeAutonomousGroupRecord(value = {}) {
   return group
 }
 
-async function migrateGroupSecretReferences(value = {}) {
+async function migrateGroupSecretReferences(value = {}, { reuseStoredRoutes = false } = {}) {
   let group = completeAutonomousGroupRecord(value)
   if (!group.mailboxSecret) return group
   const originalContent = group.mailboxSecret
@@ -1292,6 +1293,10 @@ async function migrateGroupSecretReferences(value = {}) {
     try { routingHandle = await nativeVaultCrypto.derive(contentHandle, 'group-routing', context, 32, { persistent: true, label: `group:${group.id}:routing` }) } finally { context.fill(0) }
   }
   if (!secureVaultHandlePattern.test(contentHandle) || !secureVaultHandlePattern.test(routingHandle)) throw new Error('The native vault did not migrate the group secret references')
+  if (reuseStoredRoutes && contentHandle === originalContent && routingHandle === originalRouting &&
+      /^[a-f0-9]{64}$/i.test(group.multicastNostrPubkey) && group.multicastMagnetDht.startsWith('magnet:?')) {
+    return group
+  }
   const shared = await nativeSharedGroupTransportIdentity(group.id, routingHandle)
   group = completeAutonomousGroupRecord({ ...group, mailboxSecret: contentHandle, mailboxRoutingSecret: routingHandle, multicastNostrPubkey: shared.nostrPubkey, multicastMagnetDht: shared.magnetDht })
   return group

@@ -225,7 +225,7 @@ export function createPersistenceOperations(context) {
       let changed = false;
       for (const value of values) {
           const before = context.completeAutonomousGroupRecord(value);
-          const group = await context.migrateGroupSecretReferences(before);
+          const group = await context.migrateGroupSecretReferences(before, { reuseStoredRoutes: true });
           groups.push(group);
           if (group.mailboxSecret !== before.mailboxSecret || group.mailboxRoutingSecret !== before.mailboxRoutingSecret)
               changed = true;

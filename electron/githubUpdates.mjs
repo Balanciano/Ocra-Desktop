@@ -1,6 +1,6 @@
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { createWriteStream } from 'node:fs'
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { realpath, rename, rm, writeFile } from 'node:fs/promises'
 import { request } from 'node:https'
 import path from 'node:path'
 import { Transform } from 'node:stream'
@@ -89,7 +89,8 @@ export function createGithubUpdater({ app, dialog, shell, mainWindow, networkPol
     active = operation
     const signal = AbortSignal.any([operation.signal, AbortSignal.timeout(20 * 60_000)])
     let agent
-    let directory
+    let partial
+    let target
     let launched = false
     try {
       const policy = await networkPolicy()
@@ -116,21 +117,23 @@ export function createGithubUpdater({ app, dialog, shell, mainWindow, networkPol
         type: 'question',
         title: 'Update Ocra',
         message: `Install Ocra ${asset.version}?`,
-        detail: 'Ocra will download and verify the Windows setup from GitHub. Save your work and finish any calls or transfers before continuing. Ocra will close when setup opens.',
+        detail: 'Ocra will download and verify Windows setup in your existing Ocra folder. Save your work and finish any calls or transfers before continuing. Ocra will close when setup opens.',
         buttons: ['Cancel', 'Download and open setup'],
         defaultId: 0,
         cancelId: 0
       })
       if (confirmation.response !== 1) return null
       signal.throwIfAborted()
-      directory = await mkdtemp(path.join(app.getPath('temp'), 'ocra-update-'))
-      const target = path.join(directory, asset.name)
+      const directory = path.dirname(await realpath(app.getPath('exe')))
+      target = path.join(directory, `${asset.name.slice(0, -4)}-${randomUUID()}.exe`)
+      partial = `${target}.download`
       const installer = await githubResponse(asset.url, { agent: agent || false, signal })
-      await writeVerifiedInstaller(installer, target, asset, signal)
+      await writeVerifiedInstaller(installer, partial, asset, signal)
       // Preserve Windows' Internet-origin security checks when opening setup.
-      await writeFile(`${target}:Zone.Identifier`, '[ZoneTransfer]\r\nZoneId=3\r\n', { flag: 'wx' })
+      await writeFile(`${partial}:Zone.Identifier`, '[ZoneTransfer]\r\nZoneId=3\r\n', { flag: 'wx' })
       signal.throwIfAborted()
       if (!canUseNetwork(policy.mode)) throw new Error('The network mode changed. Check for updates again.')
+      await rename(partial, target)
       const openError = await shell.openPath(target)
       if (openError) throw new Error('Windows did not open the verified setup.')
       launched = true
@@ -141,7 +144,8 @@ export function createGithubUpdater({ app, dialog, shell, mainWindow, networkPol
       throw error
     } finally {
       agent?.destroy()
-      if (directory && !launched) await rm(directory, { recursive: true, force: true }).catch(() => {})
+      if (partial && !launched) await rm(partial, { force: true }).catch(() => {})
+      if (target && !launched) await rm(target, { force: true }).catch(() => {})
       active = null
     }
   }

@@ -55,6 +55,17 @@ int main(int argc, char** argv) {
     REQUIRE(vault.hmacSha256(derived, QByteArray("one"), &error).size() == 32, qPrintable(error));
     REQUIRE(!vault.contains(derived), "Exhausted handle remained usable");
 
+    const QByteArray routeContext("test-group-routing-context");
+    const QString routeLabel("group-shared:test-group:nostr");
+    const QString route = vault.derive(handle, "nostr-private", routeContext, 32, true, 0, 0, routeLabel, &error);
+    REQUIRE(vault.contains(route), qPrintable(error));
+    for (int attempt = 0; attempt < 16; ++attempt) {
+        REQUIRE(vault.derive(handle, "nostr-private", routeContext, 32, true, 0, 0, routeLabel, &error) == route,
+            "Reopening the same mailbox route allocated another vault slot");
+    }
+    const QString differentRoute = vault.derive(handle, "nostr-private", routeContext + "-rotated", 32, true, 0, 0, routeLabel, &error);
+    REQUIRE(vault.contains(differentRoute) && differentRoute != route, "A vault route was reused with different key material");
+
     const QString inspectedHandle = vault.generate("derived", 32, false, 0, 1, "inspect-without-use", &error);
     int inspections = 0;
     REQUIRE(vault.inspectSecret(inspectedHandle, [&](const std::uint8_t* data, std::size_t size) { ++inspections; return data && size == 32; }, &error), qPrintable(error));

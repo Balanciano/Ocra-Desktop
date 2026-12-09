@@ -1155,6 +1155,8 @@ function App() {
     updateTransfer,
   });
 
+  const [privacyLoadError, setPrivacyLoadError] = useState('');
+  const [privacyLoadAttempt, setPrivacyLoadAttempt] = useState(0);
   useEffect(() => {
     let cancelled = false;
     const load = async () => {
@@ -1236,13 +1238,15 @@ function App() {
     };
     void load().catch((error) => {
       if (cancelled) return;
-      toast(`Local privacy state could not be loaded: ${error.message}`, 'danger');
-      setView('onboarding');
+      setPrivacyLoadError(/vault is full/i.test(error.message)
+        ? 'The encrypted key vault is full. Your existing profile is still on this device.'
+        : `Local privacy state could not be loaded: ${error.message}`);
+      setView('loading');
     });
     return () => {
       cancelled = true;
     };
-  }, [toast]);
+  }, [privacyLoadAttempt]);
 
   useEffect(() => {
     if (!prefs.onboardingComplete) return;
@@ -3412,7 +3416,15 @@ function App() {
       {compromiseStatus.locked || view === 'compromise' ? (
         compromiseLockView
       ) : view === 'loading' ? (
-        <main className="loading-view">Loading encrypted local state…</main>
+        <main className="loading-view">
+          {privacyLoadError ? <div>
+            <p role="alert">{privacyLoadError}</p>
+            <button onClick={() => {
+              setPrivacyLoadError('');
+              setPrivacyLoadAttempt(attempt => attempt + 1);
+            }}>Retry loading</button>
+          </div> : 'Loading encrypted local state…'}
+        </main>
       ) : view === 'onboarding' ? (
         onboardingView
       ) : view === 'home' ? (
