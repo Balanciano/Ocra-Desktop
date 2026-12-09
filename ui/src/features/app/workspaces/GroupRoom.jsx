@@ -229,7 +229,7 @@ export function GroupRoom({ scope }) {
           <div className="group-room-messages">
             {!profileGroup.mailboxSecret ? (
               <Empty
-                icon="🔐"
+                icon="lock"
                 title="Waiting for a quorum commit"
                 detail="An approved member must relay a committed membership state and your encrypted group-key package before this device can publish."
               />
@@ -299,7 +299,7 @@ export function GroupRoom({ scope }) {
                       })
                   ) : (
                     <Empty
-                      icon="🫂"
+                      icon="groups"
                       title="No group messages yet"
                       detail="Send a message to start the conversation."
                     />

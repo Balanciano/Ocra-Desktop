@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import NavIcon from '../../../visuals/NavIcon.jsx';
 
 const methods = [
   ['onion', 'Tor onion', 'Private connection through Tor'],
@@ -47,7 +48,7 @@ export default function ConnectionView({ scope }) {
     <header className="flow-page-header">
       <button className="flow-back" onClick={onBack}>← Back to workspace</button>
       <span>ADD A CONNECTION</span>
-      <button className="flow-settings" onClick={settings}>Network settings ↗</button>
+      <button className="flow-settings" onClick={settings}>Network settings <NavIcon name="external" /></button>
     </header>
     <div className="connection-layout">
       <aside className="connection-intro">
@@ -68,7 +69,7 @@ export default function ConnectionView({ scope }) {
         {unavailable && <div className="connection-notice" role="status">
           <strong>{networkPaused ? 'Choose a network mode first' : 'This method needs direct networking'}</strong>
           <p>{networkPaused ? 'Your workspace is offline. Enable Tor or direct networking in Settings before connecting.' : 'Tor cannot carry the UDP traffic used by this method. Choose Tor onion here, or explicitly enable direct networking in Settings.'}</p>
-          <button onClick={settings}>Open network settings ↗</button>
+          <button onClick={settings}>Open network settings <NavIcon name="external" /></button>
         </div>}
         {connectMethod === 'onion' && <>
           <div className="flow-segments" aria-label="Onion session role">

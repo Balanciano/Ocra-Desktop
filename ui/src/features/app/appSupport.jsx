@@ -1,4 +1,6 @@
 import { transferActivity } from '../../transferActivity.js';
+import NavIcon from '../../visuals/NavIcon.jsx';
+import EmojiGlyph from '../../visuals/EmojiGlyph.jsx';
 import React, {
   useCallback,
   useEffect,
@@ -22,15 +24,15 @@ import { AdaptiveGroupMediaController } from '../../adaptiveGroupMedia.js';
 import { CURRENT_SECURITY_PROTOCOL_VERSION, groupEffectiveConversationPolicy, sanitizeConversationPolicy, strictestConversationPolicy } from '../../conversationPolicy.js';
 
 export const navItems = [
-  ['chat', '💬', 'Messages'],
-  ['contacts', '👥', 'Connections'],
-  ['groups', '🫂', 'Groups'],
-  ['files', '📁', 'Files'],
-  ['links', '🔗', 'Local Links'],
-  ['diagnostics', '📊', 'Diagnostics'],
-  ['privacy', '🧭', 'Network privacy'],
-  ['settings', '⚙️', 'Settings'],
-  ['security', '🛡️', 'Security'],
+  ['chat', 'Messages'],
+  ['contacts', 'Connections'],
+  ['groups', 'Groups'],
+  ['files', 'Files'],
+  ['links', 'Local Links'],
+  ['diagnostics', 'Diagnostics'],
+  ['privacy', 'Network privacy'],
+  ['settings', 'Settings'],
+  ['security', 'Security'],
 ];
 
 export const rotationOptions = [1, 3, 6, 9, 12, 15, 18, 21, 24];
@@ -499,7 +501,7 @@ export function SecurityPolicyEditor({ value, onChange, title = 'Conversation se
 export function Empty({ icon, title, detail }) {
   return (
     <div className="empty-state">
-      <span>{icon}</span>
+      <span className="empty-state-icon"><NavIcon name={icon} /></span>
       <strong>{title}</strong>
       <p>{detail}</p>
     </div>
@@ -542,12 +544,13 @@ export function EmojiPane({ prefs, onPick, onClose }) {
             key={item.id}
             className={group === item.id ? 'active' : ''}
             title={item.label}
+            aria-label={item.label}
             onClick={() => {
               setGroup(item.id);
               setQuery('');
             }}
           >
-            {item.icon}
+            <NavIcon name={item.icon} />
           </button>
         ))}
       </div>
@@ -556,10 +559,11 @@ export function EmojiPane({ prefs, onPick, onClose }) {
           entries.map((item, index) => (
             <button
               title={item.aliases[0] ? `:${item.aliases[0]}:` : item.base}
+              aria-label={item.aliases[0]?.replaceAll('_', ' ') || item.base}
               key={`${item.base}-${index}`}
               onClick={() => onPick(item.emoji)}
             >
-              {item.emoji}
+              <EmojiGlyph emoji={item.emoji} />
             </button>
           ))
         ) : (
@@ -597,7 +601,7 @@ export function TransferCard({
       <div
         className={`file-icon ${item.status === 'complete' ? 'complete' : item.status === 'failed' ? 'failed' : ''}`}
       >
-        {item.kind === 'voice' ? '🎙️' : item.mime?.startsWith('video/') ? '🎬' : item.mime?.startsWith('image/') ? '🖼️' : item.mime?.startsWith('audio/') ? '🎵' : '📄'}
+        <NavIcon name={fileIcon(item.kind, item.mime)} />
       </div>
       <div className="transfer-main">
         <header>
@@ -626,19 +630,27 @@ export function TransferCard({
           item.status || item.state,
         ) && (
           <button aria-label={item.paused ? 'Resume transfer' : 'Pause transfer'} title={item.paused ? 'Resume transfer' : 'Pause transfer'} onClick={() => onPause(item)}>
-            {item.paused ? '▶' : '⏸'}
+            <NavIcon name={item.paused ? 'play' : 'pause'} />
           </button>
         )}
         {(['failed', 'peer-mismatch'].includes(item.status) ||
           ['failed', 'peer-mismatch'].includes(item.state)) &&
-          item.sending && <button aria-label="Retry transfer" title="Retry transfer" onClick={() => onRetry(item)}>↻</button>}
-        {item.path && <button aria-label="Show file in folder" title="Show file in folder" onClick={() => onShow(item)}>📂</button>}
+          item.sending && <button aria-label="Retry transfer" title="Retry transfer" onClick={() => onRetry(item)}><NavIcon name="refresh" /></button>}
+        {item.path && <button aria-label="Show file in folder" title="Show file in folder" onClick={() => onShow(item)}><NavIcon name="folderOpen" /></button>}
         {item.path && defenderAvailable && !item.sending && (
-          <button aria-label="Scan file with Windows Defender" title="Scan file with Windows Defender" onClick={() => onScan(item)}>🛡️</button>
+          <button aria-label="Scan file with Windows Defender" title="Scan file with Windows Defender" onClick={() => onScan(item)}><NavIcon name="security" /></button>
         )}
       </div>
     </article>
   );
+}
+
+function fileIcon(kind, mime) {
+  if (kind === 'voice') return 'microphone';
+  if (mime?.startsWith('video/')) return 'video';
+  if (mime?.startsWith('image/')) return 'image';
+  if (mime?.startsWith('audio/')) return 'headphones';
+  return 'file';
 }
 
 export function FileMessage({
@@ -661,7 +673,7 @@ export function FileMessage({
   return (
     <div className="chat-file-card">
       <div className="chat-file-icon">
-        {message.transferKind === 'voice' ? '🎙️' : message.mime?.startsWith('video/') ? '🎬' : message.mime?.startsWith('image/') ? '🖼️' : message.mime?.startsWith('audio/') ? '🎵' : '📦'}
+        <NavIcon name={fileIcon(message.transferKind, message.mime)} />
       </div>
       <div className="chat-file-copy">
         <strong>{message.name}</strong>
@@ -703,13 +715,13 @@ export function FileMessage({
           </>
         )}
         {['active', 'transferring', 'paused', 'waiting'].includes(status) && (
-          <button onClick={() => onPause(transfer || message)}>
-            {transfer?.paused ? '▶' : '⏸'}
+          <button aria-label={transfer?.paused ? 'Resume transfer' : 'Pause transfer'} onClick={() => onPause(transfer || message)}>
+            <NavIcon name={transfer?.paused ? 'play' : 'pause'} />
           </button>
         )}
-        {transfer?.path && <button onClick={() => onOpen(transfer)}>📂</button>}
+        {transfer?.path && <button aria-label="Show file in folder" onClick={() => onOpen(transfer)}><NavIcon name="folderOpen" /></button>}
         {transfer?.path && defenderAvailable && !transfer.sending && (
-          <button onClick={() => onScan(transfer)}>🛡️</button>
+          <button aria-label="Scan file with Windows Defender" onClick={() => onScan(transfer)}><NavIcon name="security" /></button>
         )}
         <button onClick={onViewFiles} title="View on Files page">
           Files

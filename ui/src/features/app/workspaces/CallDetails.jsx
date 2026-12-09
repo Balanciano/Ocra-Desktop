@@ -1,3 +1,4 @@
+import NavIcon from '../../../visuals/NavIcon.jsx';
 import React, { useEffect, useState } from 'react';
 
 const statuses = {
@@ -84,7 +85,7 @@ export function CallDetails({ call, stats, volume, hasVolumeOverride, setVolume,
         </button>
       </div>
       <details className="call-details">
-        <summary className="quality-badge" aria-label="Call details">🔐 {crypto} · {route}</summary>
+        <summary className="quality-badge" aria-label="Call details"><NavIcon name="lock" /> {crypto} · {route}</summary>
         <div className="call-details-panel">
           {metrics.length > 0 && <dl>
             {metrics.map(([label, value]) => <React.Fragment key={label}><dt>{label}</dt><dd>{value}</dd></React.Fragment>)}

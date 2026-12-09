@@ -1,3 +1,4 @@
+import NavIcon from '../../visuals/NavIcon.jsx';
 import { requireFileHandle } from '../../fileAccess.js';
 import { applyTransferQueueUpdate } from '../../transferQueueUpdates.js';
 import { sameDeviceFingerprint } from '../../../../electron/deviceFingerprint.mjs';
@@ -2825,7 +2826,7 @@ function App() {
       />}
       <div className="call-toolbar">
         <button aria-label={muted ? 'Unmute microphone' : 'Mute microphone'} disabled={!localStream || call.state === 'ending'} aria-pressed={muted} className={muted ? 'off' : ''} onClick={toggleMute}>
-          {muted ? '🔇' : '🎙️'}
+          <NavIcon name={muted ? 'microphoneOff' : 'microphone'} />
         </button>
         <button
           aria-label={deafened ? 'Enable call audio' : 'Deafen call audio'}
@@ -2833,7 +2834,7 @@ function App() {
           className={deafened ? 'off' : ''}
           onClick={() => setDeafened((value) => !value)}
         >
-          {deafened ? '🔇' : '🔊'}
+          <NavIcon name={deafened ? 'volumeOff' : 'volume'} />
         </button>
         <button
           aria-label={cameraEnabled ? 'Turn camera off' : 'Turn camera on'}
@@ -2842,7 +2843,7 @@ function App() {
           className={!cameraEnabled ? 'off' : ''}
           onClick={() => void toggleCamera().catch(error => toast(error.message || 'Could not change camera', 'danger'))}
         >
-          📷
+          <NavIcon name="video" />
         </button>
         <button
           aria-label={screenSharing ? 'Stop screen sharing' : 'Share screen'}
@@ -2853,15 +2854,15 @@ function App() {
             screenSharing ? void stopScreenShare() : void chooseScreen()
           }
         >
-          🖥️
+          <NavIcon name="screen" />
         </button>
         {screenSharing && (
           <button aria-label={screenPaused ? 'Resume screen sharing' : 'Pause screen sharing'} aria-pressed={screenPaused} onClick={() => void pauseScreen()}>
-            {screenPaused ? '▶' : '⏸'}
+            <NavIcon name={screenPaused ? 'play' : 'pause'} />
           </button>
         )}
         <button aria-label="End call" disabled={call.state === 'ending'} className="hangup" onClick={() => void endCall(true)}>
-          ☎
+          <NavIcon name="hangup" />
         </button>
       </div>
       {callPlaybackError && <div className="call-playback-alert" role="alert"><span>{callPlaybackError}</span><button onClick={() => void resumeCallPlayback()}>Enable call audio</button></div>}
@@ -3181,19 +3182,25 @@ function App() {
       </div>
       <div className="call-toolbar">
         <button
+          aria-label={groupCall.muted ? 'Unmute group microphone' : 'Mute group microphone'}
+          aria-pressed={groupCall.muted}
           className={groupCall.muted ? 'off' : ''}
           onClick={() => void runtimeRefs.groupMediaControllerRef.current?.toggleMute()}
         >
-          {groupCall.muted ? '🔇' : '🎙️'}
+          <NavIcon name={groupCall.muted ? 'microphoneOff' : 'microphone'} />
         </button>
         <button
+          aria-label={groupCall.camera ? 'Turn group camera off' : 'Turn group camera on'}
+          aria-pressed={groupCall.camera}
           className={!groupCall.camera ? 'off' : ''}
           disabled={groupCall.screen}
           onClick={() => void runtimeRefs.groupMediaControllerRef.current?.toggleCamera()}
         >
-          📷
+          <NavIcon name="video" />
         </button>
         <button
+          aria-label={groupCall.screen ? 'Stop group screen sharing' : 'Share screen with group'}
+          aria-pressed={groupCall.screen}
           className={groupCall.screen ? 'active' : ''}
           onClick={() =>
             groupCall.screen
@@ -3201,17 +3208,18 @@ function App() {
               : void chooseScreen('group')
           }
         >
-          🖥️
+          <NavIcon name="screen" />
         </button>
         <button
+          aria-label="End or leave group call"
           className="hangup"
           onClick={() => void runtimeRefs.groupMediaControllerRef.current?.stop(true)}
         >
-          ☎
+          <NavIcon name="hangup" />
         </button>
       </div>
       <span className="quality-badge">
-        🔐{' '}
+        <NavIcon name="lock" />{' '}
         {groupCall.transport === 'gpq-media-relay-v1'
           ? `GPQ-MediaRelay/1 · untrusted relay · layer ${Number(groupCall.sendLayer || 0) + 1}`
           : groupCall.transport === 'tor-onion-mesh-v1'

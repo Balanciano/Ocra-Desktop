@@ -254,6 +254,22 @@ try {
   await command('Emulation.setDeviceMetricsOverride', { width: 1380, height: 900, deviceScaleFactor: 1, mobile: false });
   await evaluate("document.querySelector('.composer-emoji summary').click()");
   await auditView('Emoji picker');
+  await evaluate('document.fonts.load(\'16px "Noto Emoji"\')');
+  await settleFrame();
+  await command('DOM.enable');
+  await command('CSS.enable');
+  const { root: pageRoot } = await command('DOM.getDocument');
+  const { nodeIds: emojiNodes } = await command('DOM.querySelectorAll', {
+    nodeId: pageRoot.nodeId,
+    selector: '.emoji-quick .emoji-glyph',
+  });
+  if (emojiNodes.length === 0) throw new Error('The quick emoji picker has no glyphs');
+  for (const [index, nodeId] of emojiNodes.entries()) {
+    const { fonts } = await command('CSS.getPlatformFontsForNode', { nodeId });
+    if (!fonts.length || fonts.some(font => !font.isCustomFont || font.familyName !== 'Noto Emoji')) {
+      throw new Error(`Emoji picker option ${index + 1} uses unexpected fonts: ${JSON.stringify(fonts)}`);
+    }
+  }
   await evaluate("document.querySelector('.emoji-quick button[aria-label=Heart]').click()");
   if (!(await evaluate("document.querySelector('.saved-composer textarea').value === 'kept draft❤️' && !document.querySelector('.composer-emoji').open && document.activeElement === document.querySelector('.saved-composer textarea')"))) throw new Error('Emoji selection did not update the draft and restore focus');
   await evaluate("document.querySelector('.composer-emoji summary').click(); document.querySelector('.emoji-quick button').focus()");
@@ -361,6 +377,9 @@ try {
     await fs.writeFile(path.join(output, `page-${name.toLowerCase().replaceAll(' ', '-')}.png`), Buffer.from((await command('Page.captureScreenshot')).data, 'base64'));
     await auditView(name);
     if (name === 'Groups') {
+      if (!(await evaluate("Boolean(document.querySelector('.groups-page .empty-state-icon svg path')) && !document.querySelector('.groups-page .empty-state-icon').textContent.trim()"))) {
+        throw new Error('The Groups empty state must use an Ocra icon');
+      }
       await evaluate("[...document.querySelectorAll('.group-page-actions button')].find(button => button.textContent === 'Create group').click()");
       await waitFor(() => evaluate("Boolean(document.querySelector('.group-create-form input'))"));
       await evaluate(`(() => {

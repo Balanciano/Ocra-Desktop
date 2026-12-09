@@ -1,4 +1,6 @@
 import React, { useMemo, useRef, useState } from 'react'
+import NavIcon from '../../../visuals/NavIcon.jsx';
+import EmojiGlyph from '../../../visuals/EmojiGlyph.jsx';
 import { useAutoSizingTextarea } from '../../../autoSizingTextarea.js';
 import { ConversationAttachmentsButton, ConversationFindBar, ConversationFindButton, ConversationPin, ConversationPinsButton, useConversationFind } from './ConversationFind.jsx';
 import { JumpToLatest, useConversationScroll } from './ConversationScroll.jsx';
@@ -130,7 +132,7 @@ export default function ChatView({ scope }) {
                       }}
                     >
                       <b>
-                        ↪{' '}
+                        <NavIcon name="reply" />{' '}
                         {replied.direction === 'outgoing' ? 'You' : peerLabel}
                       </b>
                       <span>{replied.text?.slice(0, 120) || replied.name}</span>
@@ -168,7 +170,7 @@ export default function ChatView({ scope }) {
                               )
                             }
                           >
-                            {emoji}{' '}
+                            <EmojiGlyph emoji={emoji} />{' '}
                             {Number(counts.incoming || 0) +
                               Number(counts.outgoing || 0)}
                           </button>
@@ -190,7 +192,7 @@ export default function ChatView({ scope }) {
                     }}
                     disabled={Boolean(editingId) || !ready || sending}
                   >
-                    ↩
+                    <NavIcon name="reply" />
                   </button>
                   <button
                     type="button"
@@ -198,7 +200,7 @@ export default function ChatView({ scope }) {
                     aria-label="React"
                     onClick={() => setReactionTarget(message.id)}
                   >
-                    ☺
+                    <NavIcon name="smile" />
                   </button>
                   {outgoing &&
                     message.kind !== 'fileOffer' &&
@@ -209,7 +211,7 @@ export default function ChatView({ scope }) {
                         aria-label="Edit"
                         onClick={() => beginEdit(message)}
                       >
-                        ✎
+                        <NavIcon name="edit" />
                       </button>
                     )}
                   <button
@@ -232,7 +234,7 @@ export default function ChatView({ scope }) {
           })
         ) : (
           <Empty
-            icon="💬"
+            icon="chat"
             title="Start the conversation"
             detail="Messages exist only in this live workspace unless a participant saves or records them."
           />
@@ -285,7 +287,7 @@ export default function ChatView({ scope }) {
         )}
         <div className="composer">
           <button onClick={chooseFile} title="Attach file" disabled={!ready}>
-            ＋
+            <NavIcon name="attachment" />
           </button>
           <textarea
             ref={inputRef}
@@ -320,7 +322,7 @@ export default function ChatView({ scope }) {
             placeholder={`Message ${peerLabel}`}
           />
           <button onClick={() => setEmojiOpen((value) => !value)} title="Emoji" disabled={!ready}>
-            ☺
+            <NavIcon name="smile" />
           </button>
           <button
             className={recording.active ? 'recording' : ''}
@@ -328,7 +330,7 @@ export default function ChatView({ scope }) {
             title="Voice clip"
             disabled={!ready}
           >
-            🎙️
+            <NavIcon name="microphone" />
           </button>
           <button
             className="send"
@@ -336,7 +338,7 @@ export default function ChatView({ scope }) {
             onClick={() => void submitMessage()}
             disabled={!ready || !draft.trim() || sending}
           >
-            ➤
+            <NavIcon name="send" />
           </button>
         </div>
         <ComposerFormatting formatting={formatting} draft={draft} disabled={!ready || sending} />

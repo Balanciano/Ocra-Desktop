@@ -442,7 +442,7 @@ export function ContactOverlays({ scope }) {
                   ))
               ) : (
                 <Empty
-                  icon="📨"
+                  icon="mail"
                   title="No live mailbox events"
                   detail="Messages are held in process memory and short-lived encrypted relay records, not durable local history."
                 />

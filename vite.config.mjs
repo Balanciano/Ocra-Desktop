@@ -9,6 +9,7 @@ const normalized = value => value.split(path.sep).join('/')
 function manualChunks(id) {
   const file = normalized(id)
   if (file.includes('/node_modules/react/') || file.includes('/node_modules/react-dom/') || file.includes('/node_modules/scheduler/')) return 'react-vendor'
+  if (file.includes('/ui/src/visuals/')) return 'app-visuals'
   if (file.includes('/ui/src/features/app/controllers/')) return 'app-controllers'
   if (file.includes('/ui/src/features/app/workspaces/')) return 'app-workspaces'
   if (file.includes('/ui/src/features/app/views/')) return 'app-views'

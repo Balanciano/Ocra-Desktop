@@ -26,4 +26,6 @@ Extract the OpenPGP.js source archive. In a shell that supports its upstream bui
 
 Exit Ocra and back up `resources/app/node_modules/openpgp` in the installation folder. Copy the rebuilt `dist` output into that package directory. Keep its `package.json` and license and retain the package's entry points, including the `dist/node/openpgp.mjs` ESM entry used by Ocra. Start Ocra normally. The upstream source and installed package include the OpenPGP.js license.
 
+Ocra includes the regular monochrome Noto Emoji font by Google LLC under the SIL Open Font License 1.1. The bundled font comes from [Fontsource Noto Emoji](https://fontsource.org/fonts/noto-emoji/about), version 5.3.3. The full license is in `resources/app/dist-ui/fonts/NotoEmoji-LICENSE.txt`.
+
 Other included components retain their own notices. See `LICENSE` and `LICENSES.chromium.html` in the installation folder, `resources/backend/licenses` for native dependencies, and the license files under `resources/app/node_modules` and `resources/app/dist-ui/fonts`.

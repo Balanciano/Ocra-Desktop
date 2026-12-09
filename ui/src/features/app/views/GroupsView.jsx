@@ -87,7 +87,7 @@ export default function GroupsView({ scope }) {
               aria-label={`Settings for ${group.name}`} onClick={() => openGroupProfile(group, 'settings')}><NavIcon name="settings" /></button>
           </div>
         </div>
-      }) : <Empty icon="🫂" title="No groups yet" detail="Create a group or join with an invite link." />}
+      }) : <Empty icon="groups" title="No groups yet" detail="Create a group or join with an invite link." />}
     </div>
 
     {creating && <Modal title="Create group" onClose={saving ? undefined : () => setCreating(false)} className="group-dialog">

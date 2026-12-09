@@ -1,3 +1,4 @@
+import NavIcon from '../../../visuals/NavIcon.jsx';
 import React from 'react'
 
 export default function CompromiseLockView({ scope }) {
@@ -10,7 +11,7 @@ export default function CompromiseLockView({ scope }) {
   } = scope
   return <main className="compromise-lock-view">
       <section className="compromise-lock-card">
-        <span className="compromise-lock-icon">🔒</span>
+        <span className="compromise-lock-icon"><NavIcon name="lock" /></span>
         <span>LOCAL EMERGENCY LOCK</span>
         <h1>Compromise mode is active</h1>
         <p>

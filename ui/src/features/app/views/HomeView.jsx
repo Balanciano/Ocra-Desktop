@@ -1,3 +1,4 @@
+import NavIcon from '../../../visuals/NavIcon.jsx';
 import React from 'react'
 import BrandMark from '../../../visuals/BrandMark.jsx'
 
@@ -45,13 +46,13 @@ export default function HomeView({ scope }) {
                 </small>
                 {(identityTransparency.peers?.[contact.fingerprint]?.warnings || []).some(
                   (item) => item.active !== false && item.severity !== 'notice',
-                ) && <small className="transparency-warning-label">⚠ identity history warning</small>}
+                ) && <small className="transparency-warning-label"><NavIcon name="warning" /> identity history warning</small>}
               </div>
             </button>
           ))
         ) : (
           <Empty
-            icon="👥"
+            icon="contacts"
             title="No connections"
             detail="Add an onion, Nostr, DHT, or direct connection card."
           />
@@ -63,7 +64,7 @@ export default function HomeView({ scope }) {
               setView('home-settings');
             }}
           >
-            ⚙ Settings
+            <NavIcon name="settings" /> Settings
           </button>
           <button
             onClick={() =>
@@ -84,7 +85,7 @@ export default function HomeView({ scope }) {
           </div>
         </header>
         <div className="home-empty">
-          <span>💬</span>
+          <span><NavIcon name="chat" /></span>
           <h2>Select or add a connection</h2>
           <p>
             Chat history is AES-256-GCM encrypted in process memory and never

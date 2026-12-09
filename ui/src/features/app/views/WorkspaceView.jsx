@@ -29,7 +29,7 @@ export default function WorkspaceView({ scope }) {
   const name = contact => contact.nickname || contact.username || 'Saved connection';
   const filtered = useMemo(() => contacts.filter(contact => matchesConversation(contact, search)), [contacts, search]);
   const showLive = showLiveConversation(ready, peerDevice, contacts, search, peerLabel);
-  const heading = tab === 'chat' ? isLive ? peerLabel : selected ? name(selected) : 'Messages' : navItems.find(item => item[0] === tab)?.[2] || 'Workspace';
+  const heading = tab === 'chat' ? isLive ? peerLabel : selected ? name(selected) : 'Messages' : navItems.find(item => item[0] === tab)?.[1] || 'Workspace';
   const openPeer = () => editContact(selected || savedLiveContact || { id: uuid(), fingerprint: peerDevice?.fingerprint || '', username: normalizeUsername(peerLabel), nickname: '', dateAdded: new Date().toISOString(), endpoints: {} });
   const selectContact = contact => { setSelectedId(contact?.id || ''); setShowDetail(true); requestAnimationFrame(() => detailRef.current?.focus()); };
   const showActions = (event, contact, anchor = false) => {
@@ -56,7 +56,7 @@ export default function WorkspaceView({ scope }) {
     const key = event => { if (!document.querySelector('[aria-modal="true"]') && (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') { event.preventDefault(); setTab('chat'); setShowDetail(false); requestAnimationFrame(() => searchRef.current?.focus()); } };
     window.addEventListener('keydown', key); return () => window.removeEventListener('keydown', key);
   }, [setTab]);
-  const navButton = ([id, , label]) => <button key={id} className={tab === id ? 'active' : ''} aria-label={label} title={label} aria-current={tab === id ? 'page' : undefined}
+  const navButton = ([id, label]) => <button key={id} className={tab === id ? 'active' : ''} aria-label={label} title={label} aria-current={tab === id ? 'page' : undefined}
     onClick={event => { event.currentTarget.closest('details')?.removeAttribute('open'); setTab(id); if (id === 'chat') setShowDetail(false); requestAnimationFrame(() => (id === 'chat' ? searchRef.current : detailRef.current)?.focus()); }}><NavIcon name={id} /><span>{label}</span>{id === 'files' && transferQueue.some(item => item.status === 'queued') && <b className="rail-badge">{transferQueue.filter(item => item.status === 'queued').length}</b>}</button>;
   const views = { contacts: contactsView, groups: groupsView, files: filesView, links: linksView, settings: settingsView, security: securityView,
     diagnostics: <DiagnosticsView diagnostics={diagnostics} webRtcStats={webRtcStats} shellDiagnostics={shellDiagnostics} mediaCrypto={mediaCrypto} hardwareMedia={hardwareMedia} onTest={testConnection} onExport={exportDiagnostics} onRestart={restartBackend} />,

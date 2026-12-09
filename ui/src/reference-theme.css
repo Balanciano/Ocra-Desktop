@@ -1,6 +1,13 @@
 /* Blue visual theme with compact desktop proportions. */
 @font-face{font-family:Inter;src:url('/fonts/InterVariable.woff2') format('woff2');font-weight:100 900;font-style:normal;font-display:swap}
-:root{--ui-font:Inter,'Segoe UI',Arial,system-ui,sans-serif;--font-body:calc(14px * var(--font-scale));--font-label:calc(13px * var(--font-scale));--font-small:calc(12px * var(--font-scale));--reference-bg:#f8faff;--control-size:34px}
+@font-face{font-family:'Noto Emoji';src:url('/fonts/NotoEmoji-Regular.woff2') format('woff2');font-weight:400;font-display:block}
+:root{--ui-font:Inter,'Noto Emoji','Segoe UI',Arial,system-ui,sans-serif;--font-body:calc(14px * var(--font-scale));--font-label:calc(13px * var(--font-scale));--font-small:calc(12px * var(--font-scale));--reference-bg:#f8faff;--control-size:34px}
+.emoji-glyph{font-family:'Noto Emoji',var(--ui-font);font-weight:400;font-variant-emoji:text}
+.empty-state-icon{display:grid;place-items:center;width:48px;height:48px;border:1px solid var(--line);border-radius:14px;background:var(--bg2);color:var(--accent)}
+.empty-state-icon svg,.compromise-lock-icon svg{width:26px;height:26px}
+.drop-overlay svg{width:48px;height:48px}
+.transparency-warning-label svg,.quality-badge svg,.reply-preview svg{width:14px;height:14px;vertical-align:-2px}
+:is(.call-toolbar,.transfer-actions,.chat-file-actions,.message-actions,.composer,.emoji-categories) button svg{vertical-align:middle}
 html[data-theme='light']{--accent:#126fc8;--accent2:#155fae;--bg0:#f8faff;--bg1:#edf3fb;--bg2:#e4effb;--bg3:#fff;--line:#d8e2f0;--text:#14213a;--body:#273a57;--muted:#50627e;--faint:#596b83;--active:#e5f0ff;--hover:#edf4fe;--glass:rgba(255,255,255,.88)}
 html,body,button,input,textarea,select{font-family:var(--ui-font)}body{font-size:var(--font-body);line-height:1.5}code,pre,.safety-code,.connection-panel textarea,.developer-card pre{font-family:'JetBrains Mono',monospace}
 /* Theme foregrounds and surfaces switch together to preserve contrast. */

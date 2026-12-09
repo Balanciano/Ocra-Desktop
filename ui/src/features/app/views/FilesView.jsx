@@ -131,7 +131,7 @@ export default function FilesView({ scope }) {
           ))
         ) : !pendingIncoming.length ? (
           <Empty
-            icon="📁"
+            icon="files"
             title="No transfer history"
             detail="Files accepted in chat and queued uploads appear here."
           />

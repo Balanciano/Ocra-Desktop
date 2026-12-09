@@ -1,3 +1,4 @@
+import NavIcon from '../../../visuals/NavIcon.jsx';
 import React from 'react';
 
 export function ShellOverlays({ scope }) {
@@ -10,7 +11,7 @@ export function ShellOverlays({ scope }) {
     <>
     {dragging && (
       <div className="drop-overlay">
-        <span>📦</span>
+        <span><NavIcon name="package" /></span>
         <strong>Drop to add this file to the encrypted queue</strong>
       </div>
     )}

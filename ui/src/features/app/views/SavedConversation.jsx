@@ -1,5 +1,6 @@
 import React, { useMemo, useRef, useState } from 'react';
 import NavIcon from '../../../visuals/NavIcon.jsx';
+import EmojiGlyph from '../../../visuals/EmojiGlyph.jsx';
 import { MarkdownLite } from '../../../markdownLite.jsx';
 import ConversationArtwork from '../../../visuals/ConversationArtwork.jsx';
 import { useAutoSizingTextarea } from '../../../autoSizingTextarea.js';
@@ -77,7 +78,7 @@ export default function SavedConversation({ contact, messages, draft, onDraft, n
         formatting.shortcut(event);
         if (!event.defaultPrevented && event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); void send(); }
       }} />
-      <details ref={emojiRef} className="composer-emoji" onKeyDown={event => { if (event.key === 'Escape') { event.currentTarget.open = false; inputRef.current.focus(); event.stopPropagation(); } }}><summary aria-label="Choose emoji" title="Emoji"><NavIcon name="smile" /></summary><div className="emoji-quick" role="group" aria-label="Emojis">{[['Smiling face','😊'],['Thumbs up','👍'],['Heart','❤️'],['Celebration','🎉'],['Wave','👋'],['Check mark','✅'],['Laughing face','😄'],['Thinking face','🤔']].map(([label, emoji]) => <button key={label} aria-label={label} onClick={() => { onDraft(previous => (previous + emoji).slice(0,16000)); emojiRef.current.open = false; inputRef.current.focus(); }}>{emoji}</button>)}</div></details>
+      <details ref={emojiRef} className="composer-emoji" onKeyDown={event => { if (event.key === 'Escape') { event.currentTarget.open = false; inputRef.current.focus(); event.stopPropagation(); } }}><summary aria-label="Choose emoji" title="Emoji"><NavIcon name="smile" /></summary><div className="emoji-quick" role="group" aria-label="Emojis">{[['Smiling face','😊'],['Thumbs up','👍'],['Heart','❤️'],['Celebration','🎉'],['Wave','👋'],['Check mark','✅'],['Laughing face','😄'],['Thinking face','🤔']].map(([label, emoji]) => <button key={label} aria-label={label} onClick={() => { onDraft(previous => (previous + emoji).slice(0,16000)); emojiRef.current.open = false; inputRef.current.focus(); }}><EmojiGlyph emoji={emoji} /></button>)}</div></details>
       <button className="composer-image" aria-label="Attach image" title="Attach image" disabled={Boolean(action) || networkPaused || !hasMailbox} onClick={() => void attach()}><NavIcon name="image" /></button>
       <button className="primary" aria-label={busy ? 'Sending message' : 'Send message'} disabled={busy || Boolean(action) || networkPaused || !hasMailbox || !draft.trim()} onClick={() => void send()}><NavIcon name="send" /></button></div>
     <small className="composer-help">{networkPaused ? <><i />Offline <span>·</span> Your draft stays here while Ocra is open.</> : !hasMailbox ? 'Start a verified live connection to send. Your draft stays here.' : 'Enter to send · Shift + Enter for a new line'}</small>
