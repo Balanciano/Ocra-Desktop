@@ -59,8 +59,7 @@ html:not([data-theme='light']){--reference-bg:#111d2c}html:not([data-theme='ligh
 .conversation-search input{height:auto;min-height:calc(1.4em + 10px);line-height:1.4}
 .tor-only-banner,.network-paused-banner{flex-wrap:wrap}
 .field>span,.field>small,.toggle-row strong,.toggle-row small{white-space:normal;overflow-wrap:anywhere}
-.toggle-row{grid-template-columns:34px minmax(0,1fr);align-items:start;padding:6px 0;gap:10px}
-.toggle-row>.toggle-ui{margin-top:2px;align-self:start}
+.toggle-row{padding:6px 0}
 .toggle-row>span:last-child{min-width:0}
 .settings-grid>article{align-self:start;gap:12px}
 .settings-grid>article>h3,.settings-grid>article>p{margin:0}

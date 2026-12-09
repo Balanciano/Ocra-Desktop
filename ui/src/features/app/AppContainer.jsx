@@ -1879,7 +1879,6 @@ function App() {
     setBackendOnline,
     setCompromiseAuth,
     setCompromiseStatus,
-    setContactLinkInput,
     setContacts,
     setDiagnostics,
     setDraft,

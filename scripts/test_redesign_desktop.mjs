@@ -325,7 +325,7 @@ try {
       await evaluate(`([...document.querySelectorAll('.connection-options button')].find(button => button.textContent.includes(${JSON.stringify(method)}))).click()`);
       await waitFor(() => evaluate(`document.querySelector('.connection-options button[aria-pressed="true"]')?.textContent.includes(${JSON.stringify(method)})`));
       if (width === 1380) await auditView(`Connection ${method}`);
-      const roles = ['Tor onion', 'Direct connection'].includes(method) ? [0, 1] : [null];
+      const roles = ['Tor onion', 'Direct connection', 'Magnet DHT'].includes(method) ? [0, 1] : [null];
       for (const role of roles) {
         if (role !== null) { await evaluate(`document.querySelectorAll('.flow-segments button')[${role}].click()`); await waitFor(() => evaluate(`document.querySelectorAll('.flow-segments button')[${role}]?.getAttribute('aria-pressed') === 'true'`)); }
         await settleFrame();
@@ -580,8 +580,44 @@ try {
   await evaluate("document.querySelector('.network-mode-card input[aria-label^=\"Use with my own VPN\"]').click()");
   await evaluate("document.querySelector('[aria-modal=true] button.primary').click()");
   await waitFor(() => evaluate("document.querySelector('.network-mode-state.direct') !== null"));
+  await settleFrame();
+  await evaluate("Promise.allSettled(document.querySelector('.network-mode-card').getAnimations({ subtree: true }).map(animation => animation.finished))");
+  const switchStates = await evaluate(`[...document.querySelectorAll('.network-mode-card .toggle-row')].map(row => {
+    const track = row.querySelector('.toggle-ui');
+    const face = getComputedStyle(track);
+    const thumb = getComputedStyle(track, '::after');
+    const transform = new DOMMatrix(thumb.transform === 'none' ? undefined : thumb.transform);
+    const px = value => parseFloat(value);
+    const rgb = value => value.match(/\\d+/g).slice(0, 3).map(Number);
+    const luminance = value => rgb(value).map(n => n / 255)
+      .map(n => n <= 0.04045 ? n / 12.92 : ((n + 0.055) / 1.055) ** 2.4)
+      .reduce((sum, n, i) => sum + n * [0.2126, 0.7152, 0.0722][i], 0);
+    const checked = row.querySelector('input').checked;
+    const top = px(face.borderTopWidth) + px(thumb.top);
+    const bottom = track.offsetHeight - top - px(thumb.height);
+    const left = px(face.borderLeftWidth) + px(thumb.left) + transform.m41;
+    const right = track.offsetWidth - left - px(thumb.width);
+    const colors = [luminance(face.backgroundColor), luminance(thumb.backgroundColor)].sort((a, b) => b - a);
+    return { checked, centered: top === bottom, edge: checked ? right : left, contrast: (colors[0] + 0.05) / (colors[1] + 0.05) };
+  })`);
+  if (!switchStates.some(item => item.checked) || !switchStates.some(item => !item.checked) ||
+      switchStates.some(item => !item.centered || Math.abs(item.edge - 3) > 0.5 || item.contrast < 3)) {
+    throw new Error(`Switch contrast or geometry failed: ${JSON.stringify(switchStates)}`);
+  }
   await evaluate("window.gpq.readText().then(text => { globalThis.testClipboardBeforeInvite = text; })");
   try {
+    await openWorkspace('Messages');
+    await evaluate("document.querySelector('.sidebar-connect').click()");
+    await evaluate("[...document.querySelectorAll('.connection-options button')].find(button => button.textContent.includes('Magnet DHT')).click()");
+    const flowButton = label => `[...document.querySelectorAll('.connection-panel button')].find(button => button.textContent.trim() === ${JSON.stringify(label)})`;
+    await evaluate(`${flowButton('Create an invite')}.click()`);
+    if (await evaluate(`${flowButton('Publish invite')}.disabled`)) throw new Error('Magnet DHT publishing is disabled in direct mode');
+    await evaluate(`${flowButton('Use an invite')}.click()`);
+    if (!(await evaluate(`${flowButton('Find and connect')}.disabled`))) throw new Error('Magnet DHT joining needs a capability or saved contact');
+    await evaluate("window.gpq.generateMagnet({}).then(magnet => window.gpq.copyText(magnet))");
+    await evaluate(`${flowButton('Paste link')}.click()`);
+    await waitFor(() => evaluate(`!${flowButton('Find and connect')}.disabled`));
+    await evaluate("document.querySelector('.flow-back').click()");
     await openWorkspace('Groups');
     await evaluate("document.querySelector('[aria-label=\"Invites for Fixture group\"]').click()");
     await evaluate("[...document.querySelectorAll('.group-setup-note button')].find(button => button.textContent === 'Use suggested relays').click()");

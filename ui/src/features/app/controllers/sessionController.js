@@ -65,7 +65,6 @@ export function createSessionActions(scope) {
     setBackendOnline,
     setCompromiseAuth,
     setCompromiseStatus,
-    setContactLinkInput,
     setContacts,
     setDiagnostics,
     setDraft,
@@ -833,7 +832,7 @@ const addFileToQueue = async (path, kind = 'file') => {
     }
   };
 
-  const createOrRestoreManagedOnion = async (rotate) => {
+  const createOrRestoreManagedOnion = async (rotate, runtimePreferences) => {
     setTorTest({
       state: 'testing',
       detail: rotate
@@ -842,10 +841,17 @@ const addFileToQueue = async (path, kind = 'file') => {
     });
     try {
       const result = await window.gpq.createManagedOnion(
-        torControlPayload({ rotate: Boolean(rotate) }),
+        torControlPayload({
+          rotate: Boolean(rotate),
+          ...(runtimePreferences && {
+            host: runtimePreferences.torControlHost,
+            port: runtimePreferences.torControlPort,
+            cookiePath: undefined,
+          }),
+        }),
       );
       const next = {
-        ...prefsDraft,
+        ...(runtimePreferences || prefsDraft),
         onionAddress: result.onionAddress,
         onionVirtualPort: result.virtualPort,
         onionLocalPort: result.localPort,
@@ -1149,9 +1155,14 @@ const addFileToQueue = async (path, kind = 'file') => {
         'Preparing the managed onion service and publishing signed encrypted BEP44 records…',
     });
     try {
-      const onion = managedOnion.active
-        ? managedOnion
-        : await createOrRestoreManagedOnion(false);
+      let onion = managedOnion.active ? managedOnion : null;
+      if (!onion && (prefs.torRuntimeManaged || !prefs.torControlCookiePath)) {
+        const runtime = await startTorRuntime();
+        if (!runtime?.preferences) throw new Error('Could not start Tor for this invite. Check Tor settings for details.');
+        onion = await createOrRestoreManagedOnion(false, runtime.preferences);
+      } else if (!onion) {
+        onion = await createOrRestoreManagedOnion(false);
+      }
       if (!onion?.onionAddress)
         throw new Error('The managed onion service is not active');
       const offer = await request('createOnionOffer', {
@@ -1169,7 +1180,6 @@ const addFileToQueue = async (path, kind = 'file') => {
         authorFingerprint: identity?.fingerprint || '',
         targetFingerprint,
       });
-      setContactLinkInput(published.magnet);
       setRole('host');
       setRendezvousTest({
         state: 'ok',
@@ -1179,6 +1189,7 @@ const addFileToQueue = async (path, kind = 'file') => {
         'DHT rendezvous published. DHT nodes received signed ciphertext only.',
         'success',
       );
+      return published;
     } catch (error) {
       setRendezvousTest({
         state: 'failed',

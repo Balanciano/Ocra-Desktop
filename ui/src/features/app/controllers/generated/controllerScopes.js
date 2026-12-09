@@ -192,7 +192,6 @@ const controllerScopes = {
     "setBackendOnline",
     "setCompromiseAuth",
     "setCompromiseStatus",
-    "setContactLinkInput",
     "setContacts",
     "setDiagnostics",
     "setDraft",

@@ -272,13 +272,21 @@ html[data-density="compact"] .message { margin-top:2px;padding-top:2px;padding-b
 .field { min-width:0;display:grid;gap:6px;align-content:start; }
 .field>span { color:var(--muted);font-size:10px;font-weight:700; }
 .field>small { color:var(--faint);font-size:8px;line-height:1.4; }
-.toggle-row { display:grid;grid-template-columns:34px minmax(0,1fr);gap:10px;align-items:center;cursor:pointer; }
+.toggle-row { display:grid;grid-template-columns:40px minmax(0,1fr);gap:10px;align-items:center;cursor:pointer; }
 .toggle-row.disabled { opacity:.5;cursor:not-allowed; }
 .toggle-row>input { position:absolute;opacity:0;pointer-events:none; }
-.toggle-ui { width:34px;height:19px;border-radius:12px;background:var(--active);position:relative; }
-.toggle-ui::after { content:"";position:absolute;width:15px;height:15px;left:2px;top:2px;border-radius:50%;background:white;transition:.16s; }
-.toggle-row>input:checked+.toggle-ui { background:var(--green); }
-.toggle-row>input:checked+.toggle-ui::after { transform:translateX(15px); }
+.toggle-ui { width:40px;height:24px;border:1px solid var(--muted);border-radius:999px;background:var(--bg3);position:relative; }
+.toggle-ui::after { content:"";position:absolute;width:18px;height:18px;left:2px;top:2px;border-radius:50%;background:var(--text);transition:transform .16s; }
+.toggle-row>input:checked+.toggle-ui { background:#14765e;border-color:#14765e; }
+.toggle-row>input:checked+.toggle-ui::after { background:#fff;transform:translateX(16px); }
+html[data-theme="light"] .toggle-row>input:not(:checked)+.toggle-ui { background:#e2e8f0;border-color:#64758d; }
+html[data-theme="light"] .toggle-row>input:not(:checked)+.toggle-ui::after { background:#53657e; }
+@media(forced-colors:active) {
+  .toggle-row>.toggle-ui,html[data-theme="light"] .toggle-row>input:not(:checked)+.toggle-ui { forced-color-adjust:none;background:Canvas;border-color:CanvasText; }
+  .toggle-row>.toggle-ui::after,html[data-theme="light"] .toggle-row>input:not(:checked)+.toggle-ui::after { background:CanvasText; }
+  .toggle-row>input:checked+.toggle-ui { background:Highlight;border-color:Highlight; }
+  .toggle-row>input:checked+.toggle-ui::after { background:HighlightText; }
+}
 .toggle-row strong,.toggle-row small { display:block; }
 .toggle-row strong { color:var(--body);font-size:.75rem; }
 .toggle-row small { color:var(--faint);font-size:8px;margin-top:2px; }

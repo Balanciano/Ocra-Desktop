@@ -24,6 +24,16 @@ export default function ConnectionView({ scope }) {
     setTab, onBack, toast, torNetworkEnabled, torTest, uuid, openSettings,
   } = scope;
   const [busy, setBusy] = useState('');
+  const [dhtRole, setDhtRole] = useState('join');
+  const [dhtTarget, setDhtTarget] = useState('');
+  const [dhtInvite, setDhtInvite] = useState(null);
+  const [dhtDiagnosticLink, setDhtDiagnosticLink] = useState('');
+  const dhtContacts = contacts.filter(contact => contact.endpoints?.magnetDht);
+  const dhtContact = dhtContacts.find(contact => contact.id === dhtContactId);
+  const magnet = contactLinkInput.trim();
+  const hasOcraCapability = magnet.startsWith('magnet:?') &&
+    new URLSearchParams(magnet.slice(8)).get('x.gpqv') === '1';
+  const dhtTestLink = (dhtRole === 'join' && (dhtContact?.endpoints?.magnetDht || (hasOcraCapability && magnet))) || dhtDiagnosticLink;
   const run = async (name, operation) => {
     if (busy) return;
     setBusy(name);
@@ -120,19 +130,56 @@ export default function ConnectionView({ scope }) {
           {status(nostrRendezvous)}{status(rendezvousTest)}
         </div>}
         {connectMethod === 'magnet-dht' && <div className="connection-form">
-          <p>Choose a saved contact or paste a Magnet DHT capability shared with you.</p>
-          <Field label="Saved contact"><select value={dhtContactId} onChange={event => setDhtContactId(event.target.value)}><option value="">Use a capability link instead</option>{contacts.filter(contact => contact.endpoints?.magnetDht).map(contact => <option key={contact.id} value={contact.id}>{contactDisplay(contact)}</option>)}</select></Field>
-          {!dhtContactId && code('Magnet DHT capability', contactLinkInput, setContactLinkInput, 'magnet:?xt=…')}
-          <div className="flow-actions">{action('Find and connect', () => connectViaDht(contacts.find(item => item.id === dhtContactId)), unavailable || (!dhtContactId && !contactLinkInput.trim()), true)}</div>
-          <details className="connection-advanced"><summary>Discovery tools</summary><div className="flow-actions">
-            {action('Generate capability', async () => setContactLinkInput(await window.gpq.generateMagnet()), unavailable)}
-            {action('Test discovery', () => runDhtTest(contacts.find(item => item.id === dhtContactId)?.endpoints?.magnetDht || contactLinkInput), unavailable || (!dhtContactId && !contactLinkInput.trim()))}
-            {action('Publish onion invite', () => hostDhtRendezvous(contacts.find(item => item.id === dhtContactId)), unavailable)}
-            {action('Save capability', async () => {
-              const saved = await window.gpq.saveContact({ id: uuid(), username: '', nickname: '', dateAdded: new Date().toISOString(), endpoints: { onion: '', nostrRelays: [], magnetDht: contactLinkInput.trim(), googleStun: false } });
-              setContacts(previous => [...previous, saved]); toast('Capability saved', 'success');
-            }, !contactLinkInput.trim())}
-          </div></details>{status(rendezvousTest)}
+          <div className="flow-segments" aria-label="Magnet DHT role">
+            <button disabled={Boolean(busy)} aria-pressed={dhtRole === 'host'} className={dhtRole === 'host' ? 'active' : ''} onClick={() => setDhtRole('host')}>Create an invite</button>
+            <button disabled={Boolean(busy)} aria-pressed={dhtRole === 'join'} className={dhtRole === 'join' ? 'active' : ''} onClick={() => setDhtRole('join')}>Use an invite</button>
+          </div>
+          <p>Magnet DHT finds the invite over direct networking. The connection then opens over Tor.</p>
+          {dhtRole === 'host' ? <>
+            {contacts.some(contact => contact.mutualConsent && contact.fingerprint) &&
+              <Field label="Invite recipient"><select disabled={Boolean(busy)} value={dhtTarget} onChange={event => {
+                setDhtTarget(event.target.value);
+                setDhtInvite(null);
+              }}><option value="">Anyone with the link</option>{contacts.filter(contact => contact.mutualConsent && contact.fingerprint)
+                .map(contact => <option key={contact.id} value={contact.id}>{contactDisplay(contact)}</option>)}</select></Field>}
+            <div className="flow-actions">
+              {action('Publish invite', async () => {
+                setDhtInvite(null);
+                const invite = await hostDhtRendezvous(contacts.find(contact => contact.id === dhtTarget));
+                if (invite?.magnet) setDhtInvite(invite);
+              }, unavailable, true)}
+            </div>
+            {dhtInvite && <div className="invite-result">
+              {code('Your published Magnet DHT link', dhtInvite.magnet)}
+              {action('Copy link', () => window.gpq.copyText(dhtInvite.magnet))}
+              <small>Share this link privately. It expires at {new Date(dhtInvite.expiresAt).toLocaleTimeString()}.</small>
+            </div>}
+            {rendezvousTest.state === 'failed' && /\b(?:Tor|onion)\b/i.test(rendezvousTest.detail) &&
+              <button type="button" onClick={() => openSettings('network', 'tor-service')}>Open Tor settings</button>}
+          </> : <>
+            {dhtContacts.length > 0 && <Field label="Saved contact"><select value={dhtContact?.id || ''} onChange={event => setDhtContactId(event.target.value)}><option value="">Use an invite link instead</option>{dhtContacts.map(contact => <option key={contact.id} value={contact.id}>{contactDisplay(contact)}</option>)}</select></Field>}
+            {!dhtContact && <>
+              {code('Magnet DHT link', contactLinkInput, value => setContactLinkInput(value.slice(0, 4096)), 'Paste an Ocra magnet:? link')}
+              {magnet && !hasOcraCapability && <p className="setting-note" role="status">Use the Ocra link from the person who published the invite.</p>}
+            </>}
+            <div className="flow-actions">
+              {!dhtContact && action('Paste link', async () => setContactLinkInput((await window.gpq.readText()).trim().slice(0, 4096)))}
+              {action('Find and connect', () => connectViaDht(dhtContact), unavailable || (!dhtContact && !hasOcraCapability), true)}
+            </div>
+          </>}
+          <details className="connection-advanced">
+            <summary>Discovery tools</summary>
+            <div className="flow-actions">
+              {action('Generate test capability', async () => setDhtDiagnosticLink(await window.gpq.generateMagnet()), unavailable)}
+              {action('Test discovery', () => runDhtTest(dhtTestLink), unavailable || !dhtTestLink)}
+              {dhtRole === 'join' && !dhtContact && action('Save capability', async () => {
+                const saved = await window.gpq.saveContact({ id: uuid(), username: '', nickname: '', dateAdded: new Date().toISOString(), endpoints: { onion: '', nostrRelays: [], magnetDht: magnet, googleStun: false } });
+                setContacts(previous => [...previous, saved]); toast('Capability saved', 'success');
+              }, !hasOcraCapability)}
+            </div>
+            {dhtDiagnosticLink && code('Test capability', dhtDiagnosticLink)}
+          </details>
+          {status(rendezvousTest)}
         </div>}
         <footer className="connection-footer">Next: compare safety codes on both devices.</footer>
       </section>

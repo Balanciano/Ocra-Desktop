@@ -186,6 +186,15 @@ const RouteTestSchema = object({
   port: schema.integer({ minimum: 1, maximum: 65535 })
 })
 
+const DhtRouteTestSchema = object({
+  ok: boolean,
+  target: schema.string({ pattern: /^[0-9a-f]{40}$/ }),
+  latencyMs: nonNegativeInteger,
+  respondingNodes: nonNegativeInteger,
+  writableNodes: nonNegativeInteger,
+  detail: schema.string({ maximum: 1024 })
+})
+
 const GroupMediaMaterialResponseSchema = object({
   roomId: schema.string({ maximum: 64 }),
   accessToken: schema.string({ maximum: 128 }),
@@ -292,7 +301,7 @@ export const endpointResponseSchemas = new Map([
   ['deletions:acknowledge', DeletionCountSchema],
   ['deletions:stats', DeletionStatsSchema],
   ['rendezvous:testNostr', RouteTestSchema],
-  ['rendezvous:testDht', RouteTestSchema],
+  ['rendezvous:testDht', DhtRouteTestSchema],
   ['rendezvous:generateMagnet', MagnetSchema],
   ['rendezvous:getIdentity', RendezvousIdentitySchema],
   ['rendezvous:publishNostr', RendezvousPublishSchema],

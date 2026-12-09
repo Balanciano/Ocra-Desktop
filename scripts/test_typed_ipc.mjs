@@ -63,6 +63,13 @@ assert.equal(ipcEndpointByChannel.has('backend:sessionRequest'), false)
 assert.equal(nativeCommandDefinitions.every(item => ipcEndpointByChannel.has(item.channel)), true)
 assert.equal(new Set(nativeBackendCommandDefinitions.map(item => item.command)).size, nativeBackendCommandDefinitions.length)
 assert.equal(endpointResponseSchemas.size, ipcEndpoints.filter(item => !item.channel.startsWith('native:')).length)
+const dhtTestResult = {
+  ok: true, target: 'a'.repeat(40), latencyMs: 40,
+  respondingNodes: 5, writableNodes: 3, detail: 'BEP44 discovery reached 5 nodes.'
+}
+const dhtTestResponse = endpointResponseSchemas.get('rendezvous:testDht')
+assert.doesNotThrow(() => validateSchema(dhtTestResult, dhtTestResponse))
+assert.throws(() => validateSchema({ ...dhtTestResult, target: 'a'.repeat(64) }, dhtTestResponse), /target: string format is invalid/)
 assert.equal(rendererEventSchemas.size, ipcEvents.length)
 assert.equal(new Set(rendererEventSchemas.values()).size, ipcEvents.length)
 assert.equal(internalNativeCommandDefinitions.every(item => item.request.kind === 'object' && item.response.kind === 'object'), true)

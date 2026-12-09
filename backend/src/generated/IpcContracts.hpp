@@ -1933,12 +1933,11 @@ struct RendezvousTestDhtRequest {
 
 struct RendezvousTestDhtResponse {
     bool ok{};
+    QString target{};
     qint64 latencyMs{};
+    qint64 respondingNodes{};
+    qint64 writableNodes{};
     QString detail{};
-    std::optional<QString> relay;
-    std::optional<QString> transport;
-    std::optional<QString> host;
-    std::optional<qint64> port;
 };
 
 struct RendezvousGenerateMagnetRequest {
