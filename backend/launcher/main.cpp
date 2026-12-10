@@ -3,7 +3,10 @@
 #include <windows.h>
 #include <shellapi.h>
 #include <string>
+#include <string_view>
 #include <vector>
+
+void cleanOcraInstallation(const std::wstring& directory, DWORD installerPid);
 
 namespace {
 std::wstring quoteArgument(const std::wstring& value) {
@@ -70,6 +73,17 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         MessageBoxW(nullptr, L"Ocra could not locate its application directory.", L"Ocra", MB_OK | MB_ICONERROR);
         return 1;
     }
+    int count = 0;
+    LPWSTR* arguments = CommandLineToArgvW(GetCommandLineW(), &count);
+    if (arguments && count == 3 && std::wstring_view(arguments[1]) == L"--ocra-install-cleanup") {
+        wchar_t* end = nullptr;
+        const auto pid = wcstoul(arguments[2], &end, 10);
+        const bool valid = pid && *end == L'\0';
+        LocalFree(arguments);
+        if (valid) cleanOcraInstallation(directory, pid);
+        return valid ? 0 : 1;
+    }
+    if (arguments) LocalFree(arguments);
     const std::wstring runtimePath = directory + L"\\OcraRuntime.exe";
     const DWORD attributes = GetFileAttributesW(runtimePath.c_str());
     if (attributes == INVALID_FILE_ATTRIBUTES || (attributes & FILE_ATTRIBUTE_DIRECTORY) != 0) {

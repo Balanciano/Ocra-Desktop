@@ -9,6 +9,7 @@ import UpdateControls from './UpdateControls.jsx'
 export default function SettingsView({ scope }) {
   const {
     settingsNavigation,
+    openSettings,
     Field,
     Toggle,
     clearSavedConnections,
@@ -1377,7 +1378,7 @@ export default function SettingsView({ scope }) {
         <article data-settings-section="updates">
           <h2>Ocra updates</h2>
           <p className="setting-note">Check GitHub for a newer Windows installer using your current network mode.</p>
-          <UpdateControls networkPaused={networkPaused} dirty={dirty} />
+          <UpdateControls networkPaused={networkPaused} dirty={dirty} openNetworkSettings={openSettings} />
         </article>
       </SettingsSections>
     </section>

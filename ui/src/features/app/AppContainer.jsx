@@ -3061,6 +3061,7 @@ function App() {
 
   const settingsView = <NetworkPrivacyWorkspace scope={{
       settingsNavigation,
+      openSettings,
       prefs,
       settings,
       Field,

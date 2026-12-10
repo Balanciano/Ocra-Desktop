@@ -18,7 +18,7 @@ Push-Location $Source
 try {
     & rc.exe /nologo "/fo$Resource" 'OcraLauncher.rc'
     if ($LASTEXITCODE -ne 0) { throw 'Launcher resource compilation failed.' }
-    & cl.exe /nologo /std:c++17 /EHsc /O2 /MT /W4 /guard:cf /utf-8 "/Fo$Output\OcraLauncher.obj" "/Fe$Executable" 'main.cpp' $Resource /link /SUBSYSTEM:WINDOWS /DYNAMICBASE /NXCOMPAT /HIGHENTROPYVA /guard:cf shell32.lib user32.lib
+    & cl.exe /nologo /std:c++17 /EHsc /O2 /MT /W4 /guard:cf /utf-8 "/Fo$Output\" "/Fe$Executable" 'main.cpp' 'installCleanup.cpp' $Resource /link /SUBSYSTEM:WINDOWS /DYNAMICBASE /NXCOMPAT /HIGHENTROPYVA /guard:cf shell32.lib user32.lib version.lib
     if ($LASTEXITCODE -ne 0) { throw 'Launcher compilation failed.' }
     Copy-Item -LiteralPath $Executable -Destination (Join-Path $Root 'launcher-runtime\OcraLauncher.exe') -Force
 } finally { Pop-Location }
