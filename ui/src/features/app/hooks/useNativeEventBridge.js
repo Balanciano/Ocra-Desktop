@@ -321,7 +321,7 @@ export function useNativeEventBridge(scope) {
                 `Media key rotation failed: ${error.message}. The call was closed to prevent unwrapped or stale-key media.`,
                 'danger',
               );
-              await endCall(false);
+              await endCall(true);
             });
         } else if (event === 'localLinkOffered') {
           setIncomingLink(payload);

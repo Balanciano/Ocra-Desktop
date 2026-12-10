@@ -50,6 +50,16 @@ await assert.rejects(blocked.finish(), /bounded media queue is full/)
 assert.equal(errors.length, 1)
 assert.equal(blocked.pendingBytes(), 0)
 
+let time = 0
+const aged = createOnionFragmentSender({
+  now: () => time,
+  maximumQueuedAgeMs: 120,
+  send: async () => { throw new Error('Stale media reached the send function') },
+})
+const stale = aged.enqueueBlob({ size: 1, async arrayBuffer() { time = 150; return new Uint8Array(1).buffer } })
+await assert.rejects(stale, /behind the live call/)
+assert.equal(aged.pendingBytes(), 0)
+
 const source = fs.readFileSync(new URL('../ui/src/features/app/controllers/mediaController.js', import.meta.url), 'utf8')
 assert.match(source, /createOnionFragmentSender\(/)
 assert.match(source, /fragments\.enqueueBlob\(event\.data\)/)

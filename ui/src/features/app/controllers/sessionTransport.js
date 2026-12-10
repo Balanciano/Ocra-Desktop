@@ -26,8 +26,9 @@ export function secureSessionTransport(diagnostics = {}, prefs = {}) {
 }
 
 export function mediaTransportForSession(diagnostics = {}, prefs = {}) {
-  const transport = secureSessionTransport(diagnostics, prefs);
-  if (transport === 'tor-onion-tcp') return 'onion-media-v1';
-  if (transport === 'direct-webrtc') return 'direct-webrtc';
+  const mode = explicitNetworkMode(prefs);
+  if (mode === 'paused') return '';
+  if (diagnostics?.transport === 'tor-onion-tcp') return 'onion-media-v1';
+  if (diagnostics?.transport === 'direct-webrtc' && mode !== 'tor') return 'direct-webrtc';
   return '';
 }

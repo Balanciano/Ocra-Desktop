@@ -14,7 +14,9 @@ import { build } from 'esbuild';
 // Only camera/microphone input is synthetic; no call handlers or packets are mocked.
 const require = createRequire(import.meta.url);
 const root = path.resolve(import.meta.dirname, '..');
-const onionMode = process.argv.includes('--tor');
+const onionDirectMode = process.argv.includes('--tor-direct-policy');
+const onionMode = process.argv.includes('--tor') || onionDirectMode;
+const networkMode = onionMode && !onionDirectMode ? 'tor' : 'direct';
 const torFilesOnly = process.argv.includes('--tor-files-only') || process.argv.includes('--files-only');
 const reconnectOnly = process.argv.includes('--reconnect-only') || torFilesOnly;
 const automaticHost = process.argv.includes('--automatic-host');
@@ -90,7 +92,7 @@ async function client(label, index) {
   await result.command('Page.enable');
   await result.command('Page.addScriptToEvaluateOnNewDocument',{source:instrument});
   await wait(() => result.evaluate('!!window.gpq'), `${label} preload`);
-  await result.evaluate(`(async()=>{ const p = await window.gpq.loadUiPreferences(); await window.gpq.saveUiPreferences({...p,onboardingComplete:true,username:'Media${label}',networkMode:'${onionMode?'tor':'direct'}',directNetworkConsent:${!onionMode},torOnly:${onionMode},torSocksPort:${basePort},torControlPort:${basePort+1},onionLocalPort:${basePort+4},trafficCamouflage:'${onionMode?'maximum':'off'}',callQuality:'auto',screenCaptureProtection:false}); ${onionMode ? "await window.gpq.installTor({forceDownload:false});" : ''} await window.gpq.setNetworkMode('${onionMode?'tor':'direct'}'); await window.gpq.nativeSaveSettings({displayName:'Media ${label}',trafficCamouflage:'${onionMode?'maximum':'off'}'}); })()`);
+  await result.evaluate(`(async()=>{ const p = await window.gpq.loadUiPreferences(); await window.gpq.saveUiPreferences({...p,onboardingComplete:true,username:'Media${label}',networkMode:'${networkMode}',directNetworkConsent:${networkMode === 'direct'},torOnly:${networkMode === 'tor'},torSocksPort:${basePort},torControlPort:${basePort+1},onionLocalPort:${basePort+4},trafficCamouflage:'${onionMode?'maximum':'off'}',callQuality:'auto',screenCaptureProtection:false}); ${onionMode ? "await window.gpq.installTor({forceDownload:false});" : ''} await window.gpq.setNetworkMode('${networkMode}'); await window.gpq.nativeSaveSettings({displayName:'Media ${label}',trafficCamouflage:'${onionMode?'maximum':'off'}'}); })()`);
   await result.command('Page.reload');
   await wait(() => result.evaluate('!!window.__mediaTest && !!document.querySelector(".connection-hero")'), `${label} instrumented workspace`);
   await result.evaluate('window.gpq.onEvent(e => { __mediaTest.events.push(e.event==="onionMediaChunk"?{event:e.event,payload:{callId:e.payload.callId,kind:e.payload.kind}}:e); if (__mediaTest.events.length>2000) __mediaTest.events.shift(); }); true');
@@ -170,6 +172,11 @@ try {
     await click(b,'.incoming-call .danger');
     await wait(()=>a.evaluate('!document.querySelector(".call-stage") && __mediaTest.streams.every(s=>s.getTracks().every(t=>t.readyState==="ended"))'),'decline cleanup');
     assert.equal(await b.evaluate('__mediaTest.streams.length'),before);
+  });
+  await step('caller hangup clears a ringing invite on the receiver', async () => {
+    await click(a, 'button[aria-label="Voice call"]');
+    await wait(() => b.evaluate('!!document.querySelector(".incoming-call")'), 'ringing on receiver');
+    await hangup(a);
   });
   await step('verified peers automatically exchange and persist reconnect capabilities',async()=>{
     let lastRead=0;

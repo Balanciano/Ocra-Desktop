@@ -1,10 +1,10 @@
 // Source attachment belongs to React/the stream binding. Reassigning srcObject
 // on a MediaSource element reloads it, so playback controls must leave it alone.
-export function keepCallNearLiveEdge(element, maximumLagSeconds = 2) {
+export function keepCallNearLiveEdge(element, maximumLagSeconds = 0.95) {
   if (!element || element.srcObject || !element.buffered?.length) return;
   const end = element.buffered.end(element.buffered.length - 1);
   if (Number.isFinite(end) && end - element.currentTime > maximumLagSeconds)
-    element.currentTime = Math.max(element.buffered.start(element.buffered.length - 1), end - 0.5);
+    element.currentTime = Math.max(element.buffered.start(element.buffered.length - 1), end - 0.35);
 }
 
 export function setCallMediaVolume(element, volume) {

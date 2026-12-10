@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState } from 'react'
 import { queueMediaSignal } from './mediaSignalQueue.js';
-import { mediaTransportForSession, secureSessionTransport } from './sessionTransport.js';
+import { mediaTransportForSession } from './sessionTransport.js';
 import { queueCallActiveTransition } from './callActiveScheduler.js';
 import { captureDesktopSource, releaseDesktopCapture } from '../../../desktopCapture.js';
 import { createOnionFragmentSender } from '../onionFragmentSender.js';
@@ -61,6 +61,7 @@ export function useMediaLifecycle(scope) {
     toast,
     uuid,
   } = scope
+  const onionAudioRecoveryRef = useRef(null);
 const stopStream = (stream) =>
     stream?.getTracks().forEach((track) => track.stop());
 
@@ -159,7 +160,7 @@ const stopStream = (stream) =>
       if (!callId || !pc || callRef.current.callId !== callId || callRef.current.state === 'ending') return;
       let keys;
       try {
-        keys = await request('getMediaKeys', { callId });
+        keys = await request('getMediaKeys', { callId }, { nativeSessionId: callRef.current.nativeSessionId });
       } catch (error) {
         if (pcRef.current !== pc || callRef.current.state === 'ending') return;
         throw error;
@@ -191,27 +192,29 @@ const stopStream = (stream) =>
     destroyOnionSinkSlot('screen');
   }, [destroyOnionSinkSlot]);
 
-  const stopOnionRecorder = useCallback(async (slot) => {
+  const stopOnionRecorder = useCallback(async (slot, finalize = true) => {
     const entry = onionRecordersRef.current.get(slot);
     if (!entry) return;
     onionRecordersRef.current.delete(slot);
     entry.retired = true;
+    entry.abandoned = !finalize;
     try {
       if (entry.recorder.state !== 'inactive') entry.recorder.stop();
       else entry.close();
     } catch {
       entry.close();
     }
+    if (!finalize) return;
     await Promise.race([
       entry.finished,
       new Promise((resolve) => setTimeout(resolve, 2000)),
     ]);
   }, []);
 
-  const stopAllOnionRecorders = useCallback(async () => {
+  const stopAllOnionRecorders = useCallback(async (finalize = true) => {
     await Promise.all(
       [...onionRecordersRef.current.keys()].map((slot) =>
-        stopOnionRecorder(slot),
+        stopOnionRecorder(slot, finalize),
       ),
     );
   }, [stopOnionRecorder]);
@@ -226,7 +229,9 @@ const stopStream = (stream) =>
           'A live media stream is required for the Tor onion call',
         );
       const slot = kind === 'screen' ? 'screen' : 'main';
-      const nativeSessionId = activeNativeSessionIdRef.current;
+      const nativeSessionId = callRef.current.nativeSessionId ?? activeNativeSessionIdRef.current;
+      const padded = prefs.trafficCamouflage === 'high-privacy' || prefs.trafficCamouflage === 'constant';
+      const intensiveCover = prefs.trafficCamouflage === 'maximum';
       const mime = onionRecorderMime(
         kind === 'audio' ? 'audio' : 'video',
         stream.getAudioTracks().some((track) => track.readyState === 'live'),
@@ -236,7 +241,7 @@ const stopStream = (stream) =>
       if (prefs.trafficCamouflage === 'high-privacy')
         options.audioBitrateMode = 'constant';
       if (kind === 'audio')
-        options.audioBitsPerSecond = 32000;
+        options.audioBitsPerSecond = padded || intensiveCover ? 32000 : 40000;
       else {
         options.audioBitsPerSecond = 32000;
         options.videoBitsPerSecond =
@@ -273,10 +278,24 @@ const stopStream = (stream) =>
         // audio if construction/start fails. A later video failure also falls
         // back to a fresh audio stream rather than terminating the voice call.
         if (!entry.committed) return;
+        const lastRecovery = onionAudioRecoveryRef.current;
+        const now = performance.now();
+        const recoveryWindow = lastRecovery?.callId === callId && now - lastRecovery.at < 15000;
+        if (!padded && kind === 'audio' && /congested|fell behind|bounded media queue/i.test(error?.message || '') &&
+            (!recoveryWindow || lastRecovery.count < 2)) {
+          onionAudioRecoveryRef.current = recoveryWindow
+            ? { ...lastRecovery, count: lastRecovery.count + 1 }
+            : { callId, at: now, count: 1 };
+          void (async () => {
+            await stopOnionRecorder('main', false);
+            if (isCurrentCall(callRef, callId)) await startOnionRecorder(callId, stream, 'audio');
+          })().catch(recovery => onionMediaFailureRef.current?.(recovery.message));
+          return;
+        }
         if (kind === 'video') {
           entry.retired = true;
           void (async () => {
-            await stopOnionRecorder('main');
+            await stopOnionRecorder('main', false);
             if (callRef.current.callId !== callId || callRef.current.state === 'ending') return;
             const audio = localStreamRef.current?.getAudioTracks() || [];
             localStreamRef.current?.getVideoTracks().forEach(track => track.stop());
@@ -301,7 +320,7 @@ const stopStream = (stream) =>
           .then(async () => {
             // A replaced recorder may still finish reading a queued Blob. It
             // must not submit old raw fragments after the native slot changes.
-            if (entry.retired && !start && !final) return;
+            if (entry.abandoned || !isCurrentCall(callRef, callId) || (entry.retired && !start && !final)) return;
             const currentSequence = start ? 0 : ++sequence;
             const payload = {
               callId,
@@ -313,8 +332,9 @@ const stopStream = (stream) =>
               final,
               dataBase64: bytesToBase64(data),
             };
-            const deadline = Date.now() + 5000;
+            const deadline = Date.now() + (padded || intensiveCover ? 5000 : 3000);
             while (true) {
+              if (entry.abandoned || !isCurrentCall(callRef, callId)) return;
               try { return await request('sendOnionMediaChunk', payload, { silent: true, nativeSessionId }); }
               catch (error) {
                 // This native rejection occurs before encryption or sequence
@@ -336,10 +356,12 @@ const stopStream = (stream) =>
       const fragments = createOnionFragmentSender({
         send: (data, final) => sendFragment(data, false, final),
         onFailure: fail,
+        ...(padded ? {} : { maximumQueuedBytes: 512 * 1024, maximumQueuedAgeMs: intensiveCover ? 6000 : 4000 }),
       });
       let closing;
       entry.close = () => {
-        if (!closing) closing = fragments.finish().catch(fail).finally(() => finishedResolve?.());
+        if (!closing) closing = (entry.abandoned ? Promise.resolve() : fragments.finish())
+          .catch(fail).finally(() => finishedResolve?.());
         return closing;
       };
       recorder.ondataavailable = (event) => {
@@ -358,7 +380,7 @@ const stopStream = (stream) =>
       recorder.start(
         prefs.trafficCamouflage === 'high-privacy'
           ? Math.max(50, Number(prefs.highPrivacyIntervalMs || 100))
-          : 250,
+          : padded || kind !== 'audio' ? 250 : intensiveCover ? 200 : 150,
       );
       entry.committed = true;
       setMediaCrypto((previous) => ({
@@ -457,8 +479,8 @@ const stopStream = (stream) =>
   const endCall = useCallback(
     async (notify = true) => {
       const currentCall = callRef.current;
-      const nativeSessionId = activeNativeSessionIdRef.current;
-      if (currentCall.state === 'ending') return;
+      const nativeSessionId = currentCall.nativeSessionId ?? activeNativeSessionIdRef.current;
+      if (currentCall.state === 'ending' || currentCall.state === 'idle') return;
       const callId = currentCall.callId;
       callRef.current = { ...currentCall, state: 'ending' };
       setCall(previous => previous.callId === callId ? { ...previous, state: 'ending' } : previous);
@@ -469,22 +491,26 @@ const stopStream = (stream) =>
       pc?.close();
       stopMediaCrypto();
       setWebRtcStats({});
-      if (currentCall.transport === 'onion-media-v1')
-        await stopAllOnionRecorders();
-      if (notify && ready && callId && (currentCall.state !== 'preparing' || currentCall.incoming))
-        await request('sendMediaSignal', {
-          signal: {
-            type: 'call-end',
-            callId,
-            transport: currentCall.transport || 'direct-webrtc',
-          },
-        }, { silent: true, nativeSessionId }).catch(() => {});
+      if (currentCall.transport === 'onion-media-v1') void stopAllOnionRecorders(false);
+      destroyOnionSinks();
+      if (notify && callId && currentCall.transport && (currentCall.state !== 'preparing' || currentCall.incoming)) {
+        try {
+          await request('sendMediaSignal', {
+            signal: {
+              type: 'call-end',
+              callId,
+              transport: currentCall.transport,
+            },
+          }, { silent: true, nativeSessionId });
+        } catch {
+          toast('Call ended locally. Ocra could not send the hangup to the other device.', 'warning');
+        }
+      }
       if (callId) await queueCallActiveTransition(
         callActiveTransitionRef,
         'inactive',
         () => request('setCallActive', { active: false }, { silent: true, nativeSessionId }),
       ).catch(() => {});
-      destroyOnionSinks();
       await releaseDesktopCapture(localStreamRef.current);
       await releaseDesktopCapture(onionScreenStreamRef.current);
       stopStream(localStreamRef.current);
@@ -524,11 +550,11 @@ const stopStream = (stream) =>
     [
       callActiveTransitionRef,
       destroyOnionSinks,
-      ready,
       remoteStream,
       request,
       stopAllOnionRecorders,
       stopMediaCrypto,
+      toast,
     ],
   );
 
@@ -540,7 +566,7 @@ const stopStream = (stream) =>
         `The call was closed because mandatory GPQ-Media/2 protection failed: ${String(message || 'unknown transform error').slice(0, 240)}`,
         'danger',
       );
-      void endCall(false).finally(() => {
+      void endCall(true).finally(() => {
         mediaFailureClosingRef.current = false;
       });
     },
@@ -624,7 +650,7 @@ export function useMediaSession(scope) {
   } = scope
 const acquireMedia = useCallback(
     async (mode, callId) => {
-      const quality = secureSessionTransport(diagnostics, prefs) === 'tor-onion-tcp' ? 'data-saver' : prefs.callQuality;
+      const quality = callRef.current.transport === 'onion-media-v1' ? 'data-saver' : prefs.callQuality;
       const videoPreset =
         quality === 'data-saver'
           ? {
@@ -708,8 +734,10 @@ const acquireMedia = useCallback(
   );
 
   const mediaSignalQueue = useRef({ tail: Promise.resolve(), pending: 0 });
+  const validatingInviteRef = useRef(null);
   const sendMedia = useCallback((signal) => {
-    const nativeSessionId = activeNativeSessionIdRef.current;
+    const nativeSessionId = signal.type === 'call-reject'
+      ? activeNativeSessionIdRef.current : callRef.current.nativeSessionId ?? activeNativeSessionIdRef.current;
     return queueMediaSignal(mediaSignalQueue.current, value => {
       if (nativeSessionId !== activeNativeSessionIdRef.current) return;
       if (value.type !== 'call-reject' && !isCurrentCall(callRef, value.callId)) return;
@@ -724,7 +752,7 @@ const acquireMedia = useCallback(
         throw new Error(
           'This Electron runtime cannot provide mandatory GPQ-Media/2 encoded-frame encryption. Unwrapped calls are disabled.',
         );
-      const keys = await request('getMediaKeys', { callId });
+      const keys = await request('getMediaKeys', { callId }, { nativeSessionId: callRef.current.nativeSessionId });
       if (!isCurrentCall(callRef, callId)) throw new Error('The call ended during route setup');
       const pc = new RTCPeerConnection({
         iceServers: [
@@ -795,7 +823,7 @@ const acquireMedia = useCallback(
           }).catch(error => {
             if (pcRef.current !== pc) return;
             toast(`Call route negotiation failed: ${error.message}`, 'danger');
-            void endCall(false);
+            void endCall(true);
           });
       };
       pc.onconnectionstatechange = () => {
@@ -840,7 +868,11 @@ const acquireMedia = useCallback(
         }
         if (transport === 'onion-media-v1') {
           const nativeSessionId = activeNativeSessionIdRef.current;
+          const invitation = { callId: signal.callId };
+          validatingInviteRef.current = invitation;
           const state = await request('getState', {}, { silent: true, nativeSessionId }).catch(() => null);
+          if (validatingInviteRef.current !== invitation) return;
+          validatingInviteRef.current = null;
           if (nativeSessionId !== activeNativeSessionIdRef.current) return;
           const peerOnionMediaTypes = Array.isArray(signal.onionMediaTypes)
             ? signal.onionMediaTypes
@@ -849,7 +881,7 @@ const acquireMedia = useCallback(
           const requiredPrefix = signal.mode === 'video' ? 'video/' : 'audio/';
           let reason;
           if (!state?.secure || state.diagnostics?.transport !== 'tor-onion-tcp' ||
-              secureSessionTransport(state.diagnostics, prefs) !== 'tor-onion-tcp') {
+              mediaTransportForSession(state.diagnostics, prefs) !== 'onion-media-v1') {
             reason = 'The receiving device does not have an active secure Tor connection for this call';
           } else if (signal.mediaSuite !== 'GPQ-AEAD/3') {
             reason = 'The devices could not agree on authenticated Tor call encryption';
@@ -901,6 +933,7 @@ const acquireMedia = useCallback(
         else
           setIncomingCall({
             callId: signal.callId,
+            nativeSessionId: activeNativeSessionIdRef.current,
             mode: signal.mode === 'video' ? 'video' : 'voice',
             transport,
             peerOnionMediaTypes:
@@ -908,13 +941,9 @@ const acquireMedia = useCallback(
           });
         return;
       }
-      if (
-        signal.type === 'call-end' &&
-        incomingCall?.callId === signal.callId &&
-        callRef.current.callId !== signal.callId
-      ) {
-        setIncomingCall(null);
-        return;
+      if (signal.type === 'call-end') {
+        if (validatingInviteRef.current?.callId === signal.callId) validatingInviteRef.current = null;
+        setIncomingCall(previous => previous?.callId === signal.callId ? null : previous);
       }
       const currentCall = callRef.current;
       if (!isCurrentCall(callRef, signal.callId) || transport !== currentCall.transport) return;
@@ -951,7 +980,7 @@ const acquireMedia = useCallback(
               'The peer did not confirm a mutually supported authenticated Tor onion media format',
               'danger',
             );
-            await endCall(false);
+            await endCall(true);
             return;
           }
           callRef.current = {
@@ -973,7 +1002,7 @@ const acquireMedia = useCallback(
             'The peer did not confirm GPQ-Media/2; the call was blocked',
             'danger',
           );
-          await endCall(false);
+          await endCall(true);
           return;
         }
         callRef.current = { ...currentCall, state: 'connecting' };
@@ -1034,11 +1063,11 @@ const acquireMedia = useCallback(
     },
     [
       destroyOnionSinkSlot,
-      diagnostics.transport,
       endCall,
       ensurePeerConnection,
       incomingCall,
-      prefs.trafficCamouflage,
+      prefs,
+      request,
       sendMedia,
       startOnionRecorder,
       toast,
@@ -1057,13 +1086,19 @@ const acquireMedia = useCallback(
   const startCall = async (mode) => {
     if (!ready || incomingCall || callRef.current.state !== 'idle') return;
     const callId = uuid();
-    const transport = mediaTransportForSession(diagnostics, prefs);
-    const preparing = { state: 'preparing', callId, mode, transport, peerOnionMediaTypes: [] };
+    const nativeSessionId = activeNativeSessionIdRef.current;
+    const preparing = { state: 'preparing', callId, nativeSessionId, mode, transport: '', peerOnionMediaTypes: [] };
     callRef.current = preparing;
     setCall(preparing);
     try {
+      const state = await request('getState', {}, { silent: true, nativeSessionId });
+      if (!isCurrentCall(callRef, callId)) return;
+      const transport = state?.secure && nativeSessionId === activeNativeSessionIdRef.current
+        ? mediaTransportForSession(state.diagnostics, prefs) : '';
       if (!transport)
         throw new Error('No active secure-session transport is available for this call');
+      callRef.current = { ...preparing, transport };
+      setCall(callRef.current);
       if (
         prefs.trafficCamouflage === 'high-privacy' &&
         transport !== 'onion-media-v1'
@@ -1108,12 +1143,13 @@ const acquireMedia = useCallback(
             identityVerified: ready,
             protocolVersion: peerProtocolVersion || CURRENT_SECURITY_PROTOCOL_VERSION,
           },
-        }),
+        }, { nativeSessionId }),
       );
       if (!isCurrentCall(callRef, callId)) return;
       const nextCall = {
         state: 'calling',
         callId,
+        nativeSessionId,
         mode,
         transport,
         peerOnionMediaTypes: [],
@@ -1131,19 +1167,24 @@ const acquireMedia = useCallback(
       });
     } catch (error) {
       if (!isCurrentCall(callRef, callId)) return;
-      void endCall(false);
+      void endCall(true);
       toast(`Could not start call: ${describeCallSetupError(error)}`, 'danger');
     }
   };
 
   const acceptCall = async () => {
     if (!incomingCall || callRef.current.state !== 'idle') return;
-    const { callId } = incomingCall;
+    const { callId, nativeSessionId } = incomingCall;
     const preparing = { ...incomingCall, state: 'preparing', incoming: true };
     callRef.current = preparing;
     setCall(preparing);
     setIncomingCall(null);
     try {
+      const state = await request('getState', {}, { silent: true, nativeSessionId });
+      if (!isCurrentCall(callRef, callId)) return;
+      if (!state?.secure || nativeSessionId !== activeNativeSessionIdRef.current ||
+          mediaTransportForSession(state.diagnostics, prefs) !== incomingCall.transport)
+        throw new Error('The secure conversation route changed. Ask the other person to call again.');
       if (
         prefs.trafficCamouflage === 'high-privacy' &&
         incomingCall.transport !== 'onion-media-v1'
@@ -1183,7 +1224,7 @@ const acquireMedia = useCallback(
             identityVerified: ready,
             protocolVersion: peerProtocolVersion || CURRENT_SECURITY_PROTOCOL_VERSION,
           },
-        }),
+        }, { nativeSessionId }),
       );
       if (!isCurrentCall(callRef, callId)) return;
       const onionMediaTypes =
@@ -1196,6 +1237,7 @@ const acquireMedia = useCallback(
             ? 'connected'
             : 'connecting',
         callId: incomingCall.callId,
+        nativeSessionId,
         connectedAt: incomingCall.transport === 'onion-media-v1' ? performance.now() : null,
         mode: incomingCall.mode,
         transport: incomingCall.transport,

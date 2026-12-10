@@ -906,11 +906,12 @@ function App() {
 
   useEffect(() => {
     runtimeRefs.onionMediaFailureRef.current = (message) => {
+      if (['idle', 'ending'].includes(runtimeRefs.callRef.current.state)) return;
       toast(
         `The Tor onion call was closed because streaming media failed: ${String(message || 'unknown onion media error').slice(0, 240)}`,
         'danger',
       );
-      void endCall(false);
+      void endCall(true);
     };
     return () => {
       runtimeRefs.onionMediaFailureRef.current = null;
@@ -1067,7 +1068,7 @@ function App() {
       for (const element of [runtimeRefs.remoteAudioRef.current, runtimeRefs.remoteVideoRef.current, runtimeRefs.remoteScreenAudioRef.current]) {
         try { keepCallNearLiveEdge(element); } catch {}
       }
-    }, 500);
+    }, 250);
     return () => clearInterval(timer);
   }, [call.callId, call.transport, remoteOnionMainUrl, remoteOnionScreenUrl]);
 
@@ -1079,16 +1080,17 @@ function App() {
   useDirectCallQuality({ call, quality: prefs.callQuality, saveData: saveCallData, runtimeRefs, setWebRtcStats });
 
   useEffect(() => {
-    if (call.transport !== 'direct-webrtc') return;
+    const ringing = call.state === 'calling';
+    if (!ringing && call.transport !== 'direct-webrtc') return;
     const recovering = call.state === 'recovering';
-    if (!recovering && call.state !== 'connecting') return;
+    if (!ringing && !recovering && call.state !== 'connecting') return;
     const timer = setTimeout(() => {
       const current = runtimeRefs.callRef.current;
       if (current.callId !== call.callId || current.state !== call.state) return;
-      toast(recovering ? 'The direct media connection did not recover. Start a new call to try again.' :
+      toast(ringing ? 'The other person did not answer.' : recovering ? 'The direct media connection did not recover. Start a new call to try again.' :
         'The direct media route timed out. Check the connection and try the call again.', 'danger');
       void endCall(true);
-    }, recovering ? DIRECT_MEDIA_RECOVERY_MS : DIRECT_MEDIA_TIMEOUT_MS);
+    }, ringing ? 45_000 : recovering ? DIRECT_MEDIA_RECOVERY_MS : DIRECT_MEDIA_TIMEOUT_MS);
     return () => clearTimeout(timer);
   }, [call.callId, call.state, call.transport, endCall, toast]);
 

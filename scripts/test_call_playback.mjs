@@ -35,7 +35,7 @@ await assert.rejects(playCallMedia({async play(){throw new Error('Autoplay block
 await assert.rejects(playCallMedia({sinkId:'old',async setSinkId(){throw new Error('No output device');},async play(){throw new Error('must not play');}}, {outputDevice:''}), /No output device/);
 console.log('Call playback passed: source preserved, device fallback, volume bounds, deafen state, and explicit playback failure.');
 const live = { currentTime: 3, buffered: { length: 1, start: () => 0, end: () => 12 } };
-keepCallNearLiveEdge(live); assert.equal(live.currentTime, 11.5);
-live.currentTime=11; keepCallNearLiveEdge(live); assert.equal(live.currentTime,11);
-keepCallNearLiveEdge(live, 0.6); assert.equal(live.currentTime,11.5);
+keepCallNearLiveEdge(live); assert.equal(live.currentTime, 11.65);
+live.currentTime=11.2; keepCallNearLiveEdge(live); assert.equal(live.currentTime,11.2);
+keepCallNearLiveEdge(live, 0.6); assert.equal(live.currentTime,11.65);
 live.srcObject={}; live.currentTime=1; keepCallNearLiveEdge(live); assert.equal(live.currentTime,1,'Never seek a direct MediaStream');
