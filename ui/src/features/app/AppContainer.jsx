@@ -119,6 +119,7 @@ import {
 import { resetTypingSignalState } from './controllers/typingSignalScheduler.js';
 import { secureSessionTransport } from './controllers/sessionTransport.js';
 import { createTransferQueuePersistenceScheduler, createRateLimitedSnapshotScheduler } from './transferQueuePersistence.js';
+import { collaborationWirePayload } from './collaborationSendQueue.js';
 import { restoreInterruptedTransferQueue, nextQueuedTransfer } from './transferQueueDispatch.js';
 import {
   createContactActions,
@@ -484,12 +485,22 @@ function App() {
     async (command, payload = {}, options = {}) => {
       try {
         if (['createOffer', 'createAnswer', 'createOnionOffer', 'joinOnion'].includes(command)) {
+          runtimeRefs.collaborationGenerationRef.current += 1;
+          runtimeRefs.collaborationPeerFingerprintRef.current = '';
           const previous = runtimeRefs.activeNativeSessionIdRef.current;
           runtimeRefs.activeNativeSessionIdRef.current = '';
           runtimeRefs.foregroundConnectionRef.current = true;
           if (previous) await window.gpq.closeNativeSession(previous);
         }
         const nativeSessionId = options.nativeSessionId === undefined ? runtimeRefs.activeNativeSessionIdRef.current : options.nativeSessionId;
+        if (command === 'sendCollaborationEvent') {
+          const generation = options.collaborationGeneration ?? runtimeRefs.collaborationGenerationRef.current;
+          const wire = collaborationWirePayload(payload);
+          return await runtimeRefs.collaborationSendQueueRef.current(
+            () => invokeNativeCommand(window.gpq, command, { ...wire, ...(nativeSessionId ? { nativeSessionId } : {}) }),
+            () => generation === runtimeRefs.collaborationGenerationRef.current && nativeSessionId === runtimeRefs.activeNativeSessionIdRef.current,
+          );
+        }
         return await invokeNativeCommand(window.gpq, command, nativeSessionId ? { nativeSessionId, ...payload } : payload);
       } catch (error) {
         if (!options?.silent) toast(error?.message || String(error), 'danger');
@@ -688,6 +699,8 @@ function App() {
   } = useConversationEvents({
     boundVisibleMessages,
     contacts,
+    collaborationGenerationRef: runtimeRefs.collaborationGenerationRef,
+    collaborationPeerFingerprintRef: runtimeRefs.collaborationPeerFingerprintRef,
     deletedMessageIdsRef: runtimeRefs.deletedMessageIdsRef,
     deletionApplyChainRef: runtimeRefs.deletionApplyChainRef,
     expectedPeerFingerprintRef: runtimeRefs.expectedPeerFingerprintRef,
@@ -797,6 +810,8 @@ function App() {
   );
 
   const resetSession = useCallback(() => {
+    runtimeRefs.collaborationGenerationRef.current += 1;
+    runtimeRefs.collaborationPeerFingerprintRef.current = '';
     runtimeRefs.activeNativeSessionIdRef.current = '';
     runtimeRefs.foregroundConnectionRef.current = false;
     runtimeRefs.verifiedSessionRef.current = false;
@@ -1330,6 +1345,9 @@ function App() {
     runtimeRefs.historyPeerFingerprintRef.current = fingerprint;
     runtimeRefs.previousReadyRef.current = true;
     const generation = ++runtimeRefs.historyLoadGenerationRef.current;
+    const collaborationGeneration = runtimeRefs.collaborationGenerationRef.current;
+    const sendOptions = { collaborationGeneration, silent: true };
+    const collaborationSessionIsCurrent = () => collaborationGeneration === runtimeRefs.collaborationGenerationRef.current;
     runtimeRefs.historyVaultReadyRef.current = false;
     const synchronize = async () => {
       const existingContact = contacts.find(
@@ -1353,11 +1371,12 @@ function App() {
                 existingContact?.securityPolicy || {},
               ),
             },
-          });
+          }, sendOptions);
         } catch {
-          runtimeRefs.securityPolicyHelloSentRef.current = '';
+          if (collaborationSessionIsCurrent()) runtimeRefs.securityPolicyHelloSentRef.current = '';
         }
       }
+      if (!collaborationSessionIsCurrent()) return;
       if (
         !runtimeRefs.firstMeetingSharedRef.current &&
         !existingContact?.localUsernameSharedAt
@@ -1369,7 +1388,7 @@ function App() {
               kind: 'contact_card',
               username: normalizeUsername(prefs.username),
             },
-          });
+          }, sendOptions);
           const saved = await window.gpq.saveContact({
             id: existingContact?.id || uuid(),
             fingerprint,
@@ -1384,11 +1403,12 @@ function App() {
               saved,
             ]);
         } catch {
-          runtimeRefs.firstMeetingSharedRef.current = false;
+          if (collaborationSessionIsCurrent()) runtimeRefs.firstMeetingSharedRef.current = false;
         }
       } else if (existingContact?.localUsernameSharedAt)
         runtimeRefs.firstMeetingSharedRef.current = true;
 
+      if (!collaborationSessionIsCurrent()) return;
       let deletionsDelivered = true;
       if (runtimeRefs.deletionsSynchronizedPeerRef.current !== fingerprint) {
         try {
@@ -1397,7 +1417,7 @@ function App() {
             const operations = pending.slice(offset, offset + 256);
             await request('sendCollaborationEvent', {
               event: { kind: 'deletion_batch', operations },
-            });
+            }, sendOptions);
             await window.gpq.markDeletionsSent(
               fingerprint,
               operations.map((item) => item.id),
@@ -1410,6 +1430,7 @@ function App() {
               'success',
             );
         } catch (error) {
+          if (!collaborationSessionIsCurrent()) return;
           deletionsDelivered = false;
           toast(
             `Durable deletions remain queued and history relay was withheld: ${error.message}`,
@@ -1455,8 +1476,8 @@ function App() {
           snapshotVersion: 2,
           messages: historySnapshotPayload(eligible),
         },
-      }).catch(() => {
-        runtimeRefs.historySnapshotSentRef.current = false;
+      }, sendOptions).catch(() => {
+        if (collaborationSessionIsCurrent()) runtimeRefs.historySnapshotSentRef.current = false;
       });
     };
     void synchronize().catch((error) => {
@@ -1484,6 +1505,7 @@ function App() {
     let active = true;
     let running = false;
     const fingerprint = peerDevice.fingerprint;
+    const collaborationGeneration = runtimeRefs.collaborationGenerationRef.current;
     const retryPending = async () => {
       if (!active || running) return;
       running = true;
@@ -1493,7 +1515,7 @@ function App() {
           const operations = pending.slice(offset, offset + 256);
           await request('sendCollaborationEvent', {
             event: { kind: 'deletion_batch', operations },
-          });
+          }, { collaborationGeneration, silent: true });
           await window.gpq.markDeletionsSent(
             fingerprint,
             operations.map((item) => item.id),
@@ -1983,18 +2005,20 @@ function App() {
     [localContactCard, managedOnion],
   );
 
+  const reconnectCollaborationGeneration = runtimeRefs.collaborationGenerationRef.current;
   useAutomaticReconnectRoutes({
     ready, fingerprint: peerDevice?.fingerprint || '', safetyCode,
     onion: managedOnion.onionAddress || prefs.onionAddress || '',
     relays: prefs.nostrRelays || [], direct: networkModeOf(prefs) === 'direct', contacts,
     getIdentity: value => window.gpq.getRendezvousIdentity(value),
-    send: event => request('sendCollaborationEvent', { event }),
+    send: event => request('sendCollaborationEvent', { event }, { collaborationGeneration: reconnectCollaborationGeneration, silent: true }),
     onError: error => toast(`Reconnect routes could not be shared: ${error.message}`, 'danger'), uuid,
   });
 
   useEffect(() => {
     let cancelled = false;
     const gossipQueue = runtimeRefs.transparencyGossipQueueRef.current;
+    const collaborationGeneration = runtimeRefs.collaborationGenerationRef.current;
     if (!ready || !peerDevice?.fingerprint || !identity?.fingerprint) {
       runtimeRefs.transparencyGossipSentRef.current = '';
       gossipQueue?.reset();
@@ -2074,7 +2098,7 @@ function App() {
           kind: 'identity_transparency',
           ...prepared.bundle,
         },
-      });
+      }, { collaborationGeneration, silent: true });
       if (cancelled || !isLatest()) return false;
       runtimeRefs.transparencyGossipSentRef.current = routeStateKey;
       if (prepared.summaries)
@@ -2129,6 +2153,7 @@ function App() {
   } = createContactActions({
     EmojiPane,
     applyDeletionLocally,
+    collaborationGenerationRef: runtimeRefs.collaborationGenerationRef,
     contactConsent,
     contactDraft,
     contactLinkInput,
@@ -3410,6 +3435,8 @@ function App() {
       networkPaused={networkPaused}
       compromiseLocked={compromiseStatus.locked}
       view={view}
+      startupUpdatesEnabled={Boolean(prefs.onboardingComplete && view !== 'loading' && view !== 'onboarding' &&
+        !compromiseStatus.locked && !networkPaused && (!torNetworkEnabled || prefs.torRuntimeAutoStart === false || torRuntime.running))}
       onMinimize={window.gpq.minimize}
       onOpenSettings={() => openSettings()}
       onMaximize={window.gpq.maximize}

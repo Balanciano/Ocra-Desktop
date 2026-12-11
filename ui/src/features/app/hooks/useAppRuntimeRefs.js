@@ -1,10 +1,14 @@
 import { useEffect, useRef } from 'react';
 import { createLatestSingleFlightQueue } from '../transparencyGossipScheduler.js';
+import { createCollaborationSendQueue } from '../collaborationSendQueue.js';
 import { createCallActiveTransitionState } from '../controllers/callActiveScheduler.js';
 
 export function useAppRuntimeRefs({ call, groupCall, groups, identity, managedOnion, messages, prefs, transferQueue }) {
   const refs = {
     activeNativeSessionIdRef: useRef(''),
+    collaborationGenerationRef: useRef(0),
+    collaborationPeerFingerprintRef: useRef(''),
+    collaborationSendQueueRef: useRef(null),
     activateNativeSessionRef: useRef(null),
     foregroundConnectionRef: useRef(false),
     pcRef: useRef(null),
@@ -84,6 +88,7 @@ export function useAppRuntimeRefs({ call, groupCall, groups, identity, managedOn
     managedOnionRef: useRef(managedOnion),
   };
   if (!refs.transparencyGossipQueueRef.current) refs.transparencyGossipQueueRef.current = createLatestSingleFlightQueue();
+  if (!refs.collaborationSendQueueRef.current) refs.collaborationSendQueueRef.current = createCollaborationSendQueue();
   if (!refs.callActiveTransitionRef.current) refs.callActiveTransitionRef.current = createCallActiveTransitionState();
   useEffect(() => { refs.messagesRef.current = messages; }, [messages]);
   useEffect(() => { refs.identityRef.current = identity; }, [identity]);

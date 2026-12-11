@@ -279,6 +279,18 @@ try {
     await wait(() => a.evaluate('document.querySelector(".conversation-results")?.textContent.includes("Message with spoiler") && !document.querySelector(".conversation-results").textContent.includes("hidden")'), 'result previews conceal spoilers');
     await click(a, 'button[aria-label="Close message search"]');
   });
+  if (!reconnectOnly && !torFilesOnly) await step('the peer applies and acknowledges a durable deletion over typed IPC', async () => {
+    const text = 'Delete this fixture message';
+    const message = await a.api('nativeSendChat', { text });
+    const contains = `document.querySelector('.message-list')?.textContent.includes(${JSON.stringify(text)})`;
+    await wait(async () => (await Promise.all([a.evaluate(contains), b.evaluate(contains)])).every(Boolean), 'fixture message on both clients');
+    const operation = { id: randomUUID(), kind: 'delete_message', createdAt: new Date().toISOString(), targetId: message.id };
+    await a.api('nativeSendCollaborationEvent', { event: { kind: 'deletion_batch', operations: [operation] } });
+    const received = await wait(() => b.evaluate(`__mediaTest.events.find(event => event.event === 'chatEvent' && event.payload.kind === 'deletion_batch' && event.payload.direction === 'incoming' && event.payload.operations.some(item => item.targetId === ${JSON.stringify(message.id)}))?.payload.operations[0]`), 'peer received a typed deletion');
+    assert.deepEqual(Object.keys(received).sort(), ['createdAt', 'id', 'kind', 'targetId']);
+    await wait(() => a.evaluate(`__mediaTest.events.some(event => event.event === 'chatEvent' && event.payload.kind === 'deletion_ack' && event.payload.direction === 'incoming' && event.payload.ids.includes(${JSON.stringify(received.id)}))`), 'sender received peer acknowledgement');
+    await wait(async () => (await b.evaluate(contains)) === false, 'deleted message absent on the receiving client');
+  });
   if (torFilesOnly) await step(`desktop UI drop, retry, acceptance and bidirectional 8 MiB ${onionMode?'Tor':'direct'} files with SHA-256 verification`,async()=>{
     const proofs=[];
     for(const [sender,receiver] of [[a,b],[b,a]]) {

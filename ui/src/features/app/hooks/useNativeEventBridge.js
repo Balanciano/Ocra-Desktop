@@ -84,6 +84,7 @@ export function useNativeEventBridge(scope) {
         await endCall(true);
         await request('disconnect');
       }
+      if (runtimeRefs.activeNativeSessionIdRef.current !== id) runtimeRefs.collaborationGenerationRef.current += 1;
       runtimeRefs.activeNativeSessionIdRef.current = id;
       runtimeRefs.foregroundConnectionRef.current = true;
       eventAdapter({ event: 'ready', payload: { ...state, nativeSessionId: id } });
@@ -114,6 +115,7 @@ export function useNativeEventBridge(scope) {
           return;
         }
         if (event === 'ready') {
+          runtimeRefs.collaborationPeerFingerprintRef.current = payload.secure && payload.identity?.peerSignatureValid ? payload.identity.peerFingerprint || '' : '';
           runtimeRefs.foregroundConnectionRef.current = Boolean(payload.secure || payload.diagnostics?.role && payload.diagnostics.role !== 'none');
           setBackendOnline(true);
           setStatus(payload.status || 'Ready');
@@ -152,6 +154,7 @@ export function useNativeEventBridge(scope) {
             setJoinStage('answer');
           }
         } else if (event === 'secureEstablished') {
+          runtimeRefs.collaborationGenerationRef.current += 1;
           runtimeRefs.foregroundConnectionRef.current = true;
           runtimeRefs.verifiedSessionRef.current = false;
           setSecure(true);
@@ -176,7 +179,10 @@ export function useNativeEventBridge(scope) {
           }
         } else if (event === 'peerIdentity')
           setPeerName(payload.displayName || '');
-        else if (event === 'peerDeviceIdentity') setPeerDevice(payload);
+        else if (event === 'peerDeviceIdentity') {
+          runtimeRefs.collaborationPeerFingerprintRef.current = payload.signatureValid ? payload.fingerprint : '';
+          setPeerDevice(payload);
+        }
         else if (event === 'chatEvent') applyChatEvent(payload);
         else if (event === 'incomingFile') {
           // A fresh authenticated offer starts another attempt even when this
@@ -353,6 +359,8 @@ export function useNativeEventBridge(scope) {
           setSettingsDraft(current => reconcileSettingsDraft(current, previous, payload));
         } else if (event === 'disconnected' || event === 'panicWiped') {
           void endCall(false);
+          runtimeRefs.collaborationGenerationRef.current += 1;
+          runtimeRefs.collaborationPeerFingerprintRef.current = '';
           runtimeRefs.activeNativeSessionIdRef.current = '';
           runtimeRefs.foregroundConnectionRef.current = false;
           setLocalLinkPresenceRequest(null);

@@ -8,6 +8,7 @@ export function createLifecycleController(services) {
       return true
     },
     'system:updateInfo': () => services.githubUpdater.info(),
+    'system:updateStartupCheck': () => services.githubUpdater.startupCheck(),
     'system:updateCheck': () => services.githubUpdater.check(),
     'system:updateInstall': () => services.githubUpdater.install(),
     'file:registerDropped': (request, context) => services.fileCapabilities.register(request.path, {

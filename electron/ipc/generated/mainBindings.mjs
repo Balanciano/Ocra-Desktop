@@ -1,6 +1,7 @@
 export const IPC_CHANNELS = Object.freeze({
   SYSTEM_RENDERER_READY: "system:rendererReady",
   SYSTEM_UPDATE_INFO: "system:updateInfo",
+  SYSTEM_UPDATE_STARTUP_CHECK: "system:updateStartupCheck",
   SYSTEM_UPDATE_CHECK: "system:updateCheck",
   SYSTEM_UPDATE_INSTALL: "system:updateInstall",
   BACKEND_SESSION_CREATE: "backend:sessionCreate",
@@ -286,6 +287,27 @@ export const GENERATED_IPC_AUTHORIZATION_POLICIES = Object.freeze({
     },
     "requiredFileCapabilityRight": [],
     "maximumCallsPerMinute": 60,
+    "maximumConcurrentOperations": 2,
+    "recoveryModeRestriction": "deny-read-only",
+    "compromiseModeAvailability": "unlocked-only",
+    "destructiveConfirmationCapability": ""
+  },
+  "system:updateStartupCheck": {
+    "operation": "system:updateStartupCheck",
+    "requiredLocalAuthentication": true,
+    "requiredRecentUserGesture": false,
+    "allowedNetworkModes": [
+      "tor",
+      "direct"
+    ],
+    "requiredVerifiedPeer": "none",
+    "requiredScope": {
+      "kind": "none",
+      "fields": [],
+      "allowPrimarySession": false
+    },
+    "requiredFileCapabilityRight": [],
+    "maximumCallsPerMinute": 3,
     "maximumConcurrentOperations": 2,
     "recoveryModeRestriction": "deny-read-only",
     "compromiseModeAvailability": "unlocked-only",
@@ -4895,6 +4917,7 @@ export const GENERATED_IPC_AUTHORIZATION_POLICIES = Object.freeze({
 export const GENERATED_IPC_CONTROLLERS = Object.freeze({
   "system:rendererReady": "lifecycle",
   "system:updateInfo": "lifecycle",
+  "system:updateStartupCheck": "lifecycle",
   "system:updateCheck": "lifecycle",
   "system:updateInstall": "lifecycle",
   "backend:sessionCreate": "backend",
@@ -5086,6 +5109,9 @@ export const GENERATED_FILE_ACCESS = Object.freeze({
     "request": []
   },
   "system:updateInfo": {
+    "request": []
+  },
+  "system:updateStartupCheck": {
     "request": []
   },
   "system:updateCheck": {

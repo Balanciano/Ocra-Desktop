@@ -104,6 +104,27 @@ const AUTHORIZATION_POLICIES = Object.freeze({
     "compromiseModeAvailability": "unlocked-only",
     "destructiveConfirmationCapability": ""
   },
+  "system:updateStartupCheck": {
+    "operation": "system:updateStartupCheck",
+    "requiredLocalAuthentication": true,
+    "requiredRecentUserGesture": false,
+    "allowedNetworkModes": [
+      "tor",
+      "direct"
+    ],
+    "requiredVerifiedPeer": "none",
+    "requiredScope": {
+      "kind": "none",
+      "fields": [],
+      "allowPrimarySession": false
+    },
+    "requiredFileCapabilityRight": [],
+    "maximumCallsPerMinute": 3,
+    "maximumConcurrentOperations": 2,
+    "recoveryModeRestriction": "deny-read-only",
+    "compromiseModeAvailability": "unlocked-only",
+    "destructiveConfirmationCapability": ""
+  },
   "system:updateCheck": {
     "operation": "system:updateCheck",
     "requiredLocalAuthentication": true,
@@ -4803,6 +4824,7 @@ function createPreloadBindings({ ipcRenderer, webUtils, trustedEventTarget = glo
   const bindings = {
   ready: () => invoke("system:rendererReady", {}),
   updateInfo: () => invoke("system:updateInfo", {}),
+  checkForStartupUpdate: () => invoke("system:updateStartupCheck", {}),
   checkForUpdates: () => invoke("system:updateCheck", {}),
   installUpdate: () => invoke("system:updateInstall", {}),
   createNativeSession: (value = {}) => invoke("backend:sessionCreate", value || {}),

@@ -2,6 +2,7 @@ const controllerScopes = {
   "createContactActions": [
     "EmojiPane",
     "applyDeletionLocally",
+    "collaborationGenerationRef",
     "contactConsent",
     "contactDraft",
     "contactLinkInput",

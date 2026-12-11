@@ -348,7 +348,8 @@ export function createConsistencyProof(checkpointsValue, fromSequenceValue, toSe
 
 export function verifyConsistencyProof(proofValue, trustedCheckpointValue = null, expectedCheckpointValue = null) {
   const fingerprint = normalizedFingerprint(proofValue?.identityFingerprint)
-  const chain = (Array.isArray(proofValue?.chain) ? proofValue.chain : []).slice(0, maximumProofLength).map(item => ({
+  if (!Array.isArray(proofValue?.chain) || proofValue.chain.length > maximumProofLength) return false
+  const chain = proofValue.chain.map(item => ({
     sequence: boundedInteger(item?.sequence, 1, 1_000_000_000, 1),
     checkpointHash: normalizedHash(item?.checkpointHash),
     previousCheckpointHash: item?.sequence === 1 ? '' : normalizedHash(item?.previousCheckpointHash),
@@ -361,8 +362,12 @@ export function verifyConsistencyProof(proofValue, trustedCheckpointValue = null
   for (let index = 1; index < chain.length; index += 1) if (chain[index].sequence !== chain[index - 1].sequence + 1 || chain[index].previousCheckpointHash !== chain[index - 1].checkpointHash || chain[index].identityRecordSequence < chain[index - 1].identityRecordSequence) return false
   const trusted = trustedCheckpointValue ? sanitizeCheckpoint(trustedCheckpointValue) : null
   const expected = expectedCheckpointValue ? sanitizeCheckpoint(expectedCheckpointValue) : null
-  if (trusted && (trusted.identityFingerprint !== fingerprint || trusted.sequence !== chain[0].sequence || trusted.checkpointHash !== chain[0].checkpointHash)) return false
-  if (expected && (expected.identityFingerprint !== fingerprint || expected.sequence !== chain.at(-1).sequence || expected.checkpointHash !== chain.at(-1).checkpointHash)) return false
+  const matches = (checkpoint, link) => link && checkpoint.identityFingerprint === fingerprint &&
+    checkpoint.sequence === link.sequence && checkpoint.checkpointHash === link.checkpointHash &&
+    checkpoint.previousCheckpointHash === link.previousCheckpointHash && checkpoint.identityRecordSequence === link.identityRecordSequence &&
+    checkpoint.identityRecordHash === link.identityRecordHash && checkpoint.historyRoot === link.historyRoot
+  if (trusted && !matches(trusted, chain.find(item => item.sequence === trusted.sequence))) return false
+  if (expected && !matches(expected, chain.at(-1))) return false
   return true
 }
 

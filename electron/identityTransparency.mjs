@@ -445,15 +445,46 @@ export async function ingestIdentityTransparency(storeValue, input, verifier) {
   if (witnessBundle?.checkpoint) {
     let checkpoint = await verifyTransparencyCheckpoint(witnessBundle.checkpoint, verifier, merged)
     checkpoint = await attachVerifiedWitnesses({ ...checkpoint, witnesses: [] }, checkpoint.witnesses, verifier)
-    const proofValid = verifyConsistencyProof(witnessBundle.consistencyProof, state.checkpoints.at(-1) || null, checkpoint)
-    if (state.checkpoints.length && !proofValid) state.warnings = mergeWarnings(state.warnings, [warning('checkpoint_consistency_failure', 'The peer did not provide a valid consistency proof from the previously trusted checkpoint.', { previousSequence: state.checkpoints.at(-1)?.sequence || 0, observedSequence: checkpoint.sequence })])
+    const latest = state.checkpoints.at(-1)
     const existing = state.checkpoints.find(item => item.sequence === checkpoint.sequence)
-    if (existing && existing.checkpointHash !== checkpoint.checkpointHash) state.warnings = mergeWarnings(state.warnings, [warning('checkpoint_equivocation', 'Different signed transparency checkpoints were observed for the same identity and checkpoint sequence.', { sequence: checkpoint.sequence, hashes: [existing.checkpointHash, checkpoint.checkpointHash].sort() })])
-    else if (!existing) state.checkpoints = sanitizeCheckpointList([...state.checkpoints, checkpoint], incomingFingerprint)
+    const extendsTrusted = !latest || (checkpoint.sequence > latest.sequence && (
+      (checkpoint.sequence === latest.sequence + 1 && checkpoint.previousCheckpointHash === latest.checkpointHash) ||
+      verifyConsistencyProof(witnessBundle.consistencyProof, latest, checkpoint)
+    ))
+    if (existing && existing.checkpointHash !== checkpoint.checkpointHash) {
+      state.warnings = mergeWarnings(state.warnings, [warning('checkpoint_equivocation', 'Different signed transparency checkpoints were observed for the same identity and checkpoint sequence.', { sequence: checkpoint.sequence, hashes: [existing.checkpointHash, checkpoint.checkpointHash].sort() })])
+    } else if (!existing && !extendsTrusted) {
+      state.warnings = mergeWarnings(state.warnings, [warning('checkpoint_consistency_failure', 'The peer did not provide a valid consistency proof from the previously trusted checkpoint.', {
+        previousSequence: latest.sequence, observedSequence: checkpoint.sequence, observedHash: checkpoint.checkpointHash
+      })])
+    } else {
+      if (existing) checkpoint = await attachVerifiedWitnesses(existing, checkpoint.witnesses, verifier)
+      state.checkpoints = sanitizeCheckpointList([...state.checkpoints.filter(item => item.checkpointHash !== checkpoint.checkpointHash), checkpoint], incomingFingerprint)
+      // Resolve an old false alert only when the repeated hash or signed chain
+      // proves the exact checkpoint transition that raised it.
+      state.warnings = state.warnings.map(item => {
+        if (item.code !== 'checkpoint_consistency_failure' || !item.active || !item.details) return item
+        const { previousSequence, observedSequence, observedHash } = item.details
+        const anchors = state.checkpoints.filter(known => known.sequence === previousSequence)
+        const observed = state.checkpoints.filter(known => known.sequence === observedSequence)
+        if (anchors.length !== 1 || observed.length !== 1) return item
+        const [anchor] = anchors
+        const [confirmed] = observed
+        if (observedHash && observedHash !== confirmed.checkpointHash) return item
+        const matches = confirmed.checkpointHash === anchor.checkpointHash ||
+          (confirmed.sequence === anchor.sequence + 1 && confirmed.previousCheckpointHash === anchor.checkpointHash) ||
+          (confirmed.checkpointHash === checkpoint.checkpointHash && confirmed.sequence > anchor.sequence &&
+            verifyConsistencyProof(witnessBundle.consistencyProof, anchor, confirmed))
+        if (!matches) return item
+        if (state.witnessObservations.some(({ checkpoint: observedCheckpoint }) =>
+          observedCheckpoint.sequence === confirmed.sequence && observedCheckpoint.checkpointHash !== confirmed.checkpointHash)) return item
+        return { ...item, active: false, lastSeenAt: new Date().toISOString() }
+      })
+    }
     state.witnessObservations = [...state.witnessObservations.filter(item => !(item.reporterFingerprint === reporterFingerprint && item.checkpoint.sequence === checkpoint.sequence)), { reporterFingerprint, observedAt: new Date().toISOString(), checkpoint }].slice(-maximumWitnessObservations)
     const equivocations = detectCheckpointEquivocation(state.checkpoints, state.witnessObservations)
     if (equivocations.length) state.warnings = mergeWarnings(state.warnings, equivocations.map(item => warning('checkpoint_equivocation', 'Independent observations prove a split-view transparency checkpoint for the same identity and sequence.', item)))
-    const assessment = witnessAssessment(checkpoint, { witnessesReachable: input?.witnessesReachable === true, provenEquivocation: equivocations.length > 0 })
+    const assessment = witnessAssessment(state.checkpoints.at(-1), { witnessesReachable: input?.witnessesReachable === true, provenEquivocation: equivocations.length > 0 })
     // Witness availability is dynamic.  Resolve the previous witness-status finding before
     // recording the current one so a stale under-quorum warning cannot remain active forever.
     state.warnings = deactivateWarningsByCode(state.warnings, ['witnesses_unavailable', 'insufficient_witnesses'])

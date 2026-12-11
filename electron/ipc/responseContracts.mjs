@@ -225,6 +225,7 @@ const PrivacyDeleteSchema = PrivacyDeleteResultSchema
 export const endpointResponseSchemas = new Map([
   ['system:rendererReady', boolean],
   ['system:updateInfo', object({ version: schema.string({ maximum: 32 }), supported: boolean })],
+  ['system:updateStartupCheck', schema.nullable(schema.string({ maximum: 32 }))],
   ['system:updateCheck', schema.nullable(schema.string({ maximum: 32 }))],
   ['system:updateInstall', schema.nullable(schema.string({ maximum: 32 }))],
   ['backend:sessionCreate', NativeSessionSummarySchema],

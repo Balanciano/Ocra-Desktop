@@ -82,6 +82,8 @@ const clearConversationSessionData = useCallback(
 export function useConversationEvents(scope) {
   const {
     boundVisibleMessages,
+    collaborationGenerationRef,
+    collaborationPeerFingerprintRef,
     contacts,
     deletedMessageIdsRef,
     deletionApplyChainRef,
@@ -125,7 +127,14 @@ export function useConversationEvents(scope) {
   } = scope
   const localContactCard = (...args) => getLocalContactCard()(...args)
 const applyDeletionLocally = useCallback(
-    async (operation) => {
+    async (operation, {
+      fingerprint = collaborationPeerFingerprintRef.current,
+      collaborationGeneration = collaborationGenerationRef.current,
+    } = {}) => {
+      const isCurrent = () => collaborationGeneration === collaborationGenerationRef.current &&
+        sameDeviceFingerprint(fingerprint, collaborationPeerFingerprintRef.current);
+      if (!isCurrent()) return false;
+      const ownsTransfer = (item) => !item.groupId && sameDeviceFingerprint(item.peerFingerprint, fingerprint);
       const kind = operation?.kind;
       if (kind === 'delete_message') {
         deletedMessageIdsRef.current.add(operation.targetId);
@@ -137,13 +146,8 @@ const applyDeletionLocally = useCallback(
           clearTimeout(historyPersistTimerRef.current);
           historyPersistTimerRef.current = null;
         }
-        const fingerprint =
-          historyPeerFingerprintRef.current || peerDevice?.fingerprint;
-        if (fingerprint)
-          await window.gpq.deleteVolatileHistoryItem(
-            fingerprint,
-            operation.targetId,
-          );
+        await window.gpq.deleteVolatileHistoryItem(fingerprint, operation.targetId);
+        if (!isCurrent()) return false;
         setMessages((previous) =>
           previous.filter((item) => item.id !== operation.targetId),
         );
@@ -156,18 +160,14 @@ const applyDeletionLocally = useCallback(
           clearTimeout(historyPersistTimerRef.current);
           historyPersistTimerRef.current = null;
         }
-        const fingerprint =
-          historyPeerFingerprintRef.current || peerDevice?.fingerprint;
-        if (fingerprint)
-          await window.gpq.deleteVolatileHistoryItem(
-            fingerprint,
-            `file-${operation.transferId}`,
-          );
+        await window.gpq.deleteVolatileHistoryItem(fingerprint, `file-${operation.transferId}`);
+        if (!isCurrent()) return false;
         const matching = transfers.find(
-          (item) => item.id === operation.transferId,
+          (item) => ownsTransfer(item) && item.id === operation.transferId,
         );
         if (matching && !matching.sending && matching.path)
           await window.gpq.deleteManagedFiles([matching.path]);
+        if (!isCurrent()) return false;
         setMessages((previous) =>
           previous.filter(
             (item) =>
@@ -176,7 +176,7 @@ const applyDeletionLocally = useCallback(
           ),
         );
         setTransfers((previous) =>
-          previous.filter((item) => item.id !== operation.transferId),
+          previous.filter((item) => !ownsTransfer(item) || item.id !== operation.transferId),
         );
         return true;
       }
@@ -186,10 +186,8 @@ const applyDeletionLocally = useCallback(
           clearTimeout(historyPersistTimerRef.current);
           historyPersistTimerRef.current = null;
         }
-        const fingerprint =
-          historyPeerFingerprintRef.current || peerDevice?.fingerprint;
-        if (fingerprint)
-          await window.gpq.clearVolatileHistory(fingerprint, 'messages');
+        await window.gpq.clearVolatileHistory(fingerprint, 'messages');
+        if (!isCurrent()) return false;
         setMessages((previous) =>
           previous.filter((item) => item.kind === 'fileOffer'),
         );
@@ -201,18 +199,17 @@ const applyDeletionLocally = useCallback(
           clearTimeout(historyPersistTimerRef.current);
           historyPersistTimerRef.current = null;
         }
-        const fingerprint =
-          historyPeerFingerprintRef.current || peerDevice?.fingerprint;
-        if (fingerprint)
-          await window.gpq.clearVolatileHistory(fingerprint, 'files');
+        await window.gpq.clearVolatileHistory(fingerprint, 'files');
+        if (!isCurrent()) return false;
         const paths = transfers
-          .filter((item) => !item.sending && item.path)
+          .filter((item) => ownsTransfer(item) && !item.sending && item.path)
           .map((item) => item.path);
         if (paths.length) await window.gpq.deleteManagedFiles(paths);
+        if (!isCurrent()) return false;
         setMessages((previous) =>
           previous.filter((item) => item.kind !== 'fileOffer'),
         );
-        setTransfers((previous) => previous.filter((item) => item.sending));
+        setTransfers((previous) => previous.filter((item) => !ownsTransfer(item) || item.sending));
         return true;
       }
       if (kind === 'delete_all') {
@@ -223,21 +220,20 @@ const applyDeletionLocally = useCallback(
           clearTimeout(historyPersistTimerRef.current);
           historyPersistTimerRef.current = null;
         }
-        const fingerprint =
-          historyPeerFingerprintRef.current || peerDevice?.fingerprint;
-        if (fingerprint)
-          await window.gpq.clearVolatileHistory(fingerprint, 'all');
+        await window.gpq.clearVolatileHistory(fingerprint, 'all');
+        if (!isCurrent()) return false;
         const paths = transfers
-          .filter((item) => !item.sending && item.path)
+          .filter((item) => ownsTransfer(item) && !item.sending && item.path)
           .map((item) => item.path);
         if (paths.length) await window.gpq.deleteManagedFiles(paths);
+        if (!isCurrent()) return false;
         setMessages([]);
-        setTransfers((previous) => previous.filter((item) => item.sending));
+        setTransfers((previous) => previous.filter((item) => !ownsTransfer(item) || item.sending));
         return true;
       }
       return false;
     },
-    [peerDevice?.fingerprint, transfers],
+    [collaborationGenerationRef, collaborationPeerFingerprintRef, transfers],
   );
 
   const applyChatEvent = useCallback(
@@ -359,20 +355,23 @@ const applyDeletionLocally = useCallback(
       }
       if (kind === 'deletion_batch') {
         if (event.direction === 'outgoing') return;
+        const fingerprint = collaborationPeerFingerprintRef.current;
+        const collaborationGeneration = collaborationGenerationRef.current;
+        if (!fingerprint) return;
         const operations = Array.isArray(event.operations)
           ? event.operations.slice(0, 256)
           : [];
         const applyTask = deletionApplyChainRef.current.then(async () => {
           const appliedIds = [];
           for (const operation of operations) {
-            if (!operation?.id || !(await applyDeletionLocally(operation)))
+            if (!operation?.id || !(await applyDeletionLocally(operation, { fingerprint, collaborationGeneration })))
               continue;
             appliedIds.push(operation.id);
           }
           if (!appliedIds.length) return;
           await request('sendCollaborationEvent', {
             event: { kind: 'deletion_ack', ids: appliedIds },
-          });
+          }, { collaborationGeneration, silent: true });
           toast(
             `Applied and acknowledged ${appliedIds.length} authenticated durable deletion operation(s)`,
             'success',
@@ -389,8 +388,7 @@ const applyDeletionLocally = useCallback(
       }
       if (kind === 'deletion_ack') {
         if (event.direction === 'outgoing') return;
-        const fingerprint =
-          historyPeerFingerprintRef.current || peerDevice?.fingerprint;
+        const fingerprint = collaborationPeerFingerprintRef.current;
         const ids = Array.isArray(event.ids) ? event.ids.slice(0, 256) : [];
         if (fingerprint && ids.length)
           void window.gpq

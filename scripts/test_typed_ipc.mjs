@@ -23,6 +23,55 @@ import { createTransferController } from '../electron/ipc/controllers/transferCo
 import { assertGeneratedRegistry } from '../electron/ipc/generated/mainBindings.mjs'
 import { internalNativeCommandDefinitions, nativeBackendCommandDefinitions, nativeCommandDefinitions } from '../electron/ipc/nativeCommands.mjs'
 import { protocolSchemaManifest } from '../electron/protocolSerialization.mjs'
+import { collaborationWirePayload, createCollaborationSendQueue } from '../ui/src/features/app/collaborationSendQueue.js'
+import { DeletionLedger } from '../electron/deletionLedger.mjs'
+
+const deletionRecord = {
+  id: '11111111-1111-4111-8111-111111111111',
+  kind: 'delete_message',
+  targetId: '22222222-2222-4222-8222-222222222222',
+  transferId: '',
+  createdAt: '2026-01-01T00:00:00.000Z',
+  peerFingerprint: 'a'.repeat(64),
+  attempts: 0,
+  lastSentAt: ''
+}
+const deletionRequest = collaborationWirePayload({ event: { kind: 'deletion_batch', operations: [deletionRecord] } })
+const [wireDeletion] = deletionRequest.event.operations
+assert.deepEqual(wireDeletion, { id: deletionRecord.id, kind: deletionRecord.kind, targetId: deletionRecord.targetId, createdAt: deletionRecord.createdAt })
+assert.doesNotThrow(() => validateSchema(deletionRequest, ipcEndpointByChannel.get('native:sendCollaborationEvent').request))
+const chatEventSchema = rendererEventSchemas.get('chatEvent')
+assert.doesNotThrow(() => validateSchema({ ...deletionRequest.event, direction: 'incoming' }, chatEventSchema))
+assert.throws(() => validateSchema({ ...deletionRequest.event, direction: 'incoming', operations: [{ ...wireDeletion, targetId: '' }] }, chatEventSchema))
+assert.throws(() => validateSchema({ ...deletionRequest.event, direction: 'incoming', operations: [deletionRecord] }, chatEventSchema))
+let persistedDeletions = []
+const deletionLedger = new DeletionLedger({ loadRecords: async () => persistedDeletions, saveRecords: async records => { persistedDeletions = records } })
+const fileDeletion = {
+  kind: 'delete_file', peerFingerprint: deletionRecord.peerFingerprint,
+  targetId: deletionRecord.targetId, transferId: deletionRecord.targetId
+}
+assert.doesNotThrow(() => validateSchema(fileDeletion, ipcEndpointByChannel.get('deletions:queue').request))
+const queuedFile = await deletionLedger.queue(fileDeletion)
+await deletionLedger.markSent(fileDeletion.peerFingerprint, [queuedFile.id])
+assert.equal((await deletionLedger.pending(fileDeletion.peerFingerprint)).length, 1)
+await deletionLedger.acknowledge(fileDeletion.peerFingerprint, [queuedFile.id])
+assert.deepEqual(await deletionLedger.pending(fileDeletion.peerFingerprint), [])
+
+const collaborationQueue = createCollaborationSendQueue(3)
+let completeFirst
+const firstGate = new Promise(resolve => { completeFirst = resolve })
+const sentCollaboration = []
+let oldSessionCurrent = true
+const firstCollaboration = collaborationQueue(async () => { sentCollaboration.push('first'); await firstGate }, () => true)
+const staleCollaboration = collaborationQueue(() => sentCollaboration.push('stale'), () => oldSessionCurrent)
+const currentCollaboration = collaborationQueue(() => sentCollaboration.push('current'), () => true)
+await assert.rejects(collaborationQueue(() => {}, () => true), /too many pending/)
+assert.deepEqual(sentCollaboration, ['first'])
+oldSessionCurrent = false
+completeFirst()
+await assert.rejects(staleCollaboration, /conversation changed/)
+await Promise.all([firstCollaboration, currentCollaboration])
+assert.deepEqual(sentCollaboration, ['first', 'current'])
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const serviceProxy = new Proxy({}, {

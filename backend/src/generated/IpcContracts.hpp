@@ -19,6 +19,7 @@ namespace gpq::ipc {
 enum class Endpoint {
     SystemRendererReady,
     SystemUpdateInfo,
+    SystemUpdateStartupCheck,
     SystemUpdateCheck,
     SystemUpdateInstall,
     BackendSessionCreate,
@@ -577,6 +578,14 @@ struct SystemUpdateInfoRequest {
 struct SystemUpdateInfoResponse {
     QString version{};
     bool supported{};
+};
+
+struct SystemUpdateStartupCheckRequest {
+
+};
+
+struct SystemUpdateStartupCheckResponse {
+    std::optional<QString> value{};
 };
 
 struct SystemUpdateCheckRequest {
@@ -1861,6 +1870,7 @@ struct DeletionsQueueRequest {
     std::optional<QCborValue> kind;
     std::optional<QCborValue> category;
     std::optional<QCborValue> targetId;
+    std::optional<QString> transferId;
     std::optional<QCborValue> createdAt;
     std::optional<QCborValue> expiresAt;
     std::optional<QCborValue> payload;
@@ -4805,7 +4815,7 @@ struct ProtocolTransparencyWitnessHash {
 
 using ProtocolMessage = std::variant<ProtocolIdentityDeviceCertificateCore, ProtocolIdentityRecordCore, ProtocolIdentityRecordHash, ProtocolIdentityGossipBundle, ProtocolGroupState, ProtocolGroupKeyPackage, ProtocolGovernanceProposal, ProtocolGovernanceVote, ProtocolGovernanceCommit, ProtocolBootstrapInvitation, ProtocolBootstrapJoin, ProtocolBootstrapAdmission, ProtocolBootstrapEnvelope, ProtocolMailboxEvent, ProtocolMailboxSnapshot, ProtocolMailboxCiphertext, ProtocolMailboxCompressed, ProtocolMailboxDhtWrapper, ProtocolFullDataMessage, ProtocolFullDataCiphertext, ProtocolMediaRelayHello, ProtocolMediaRelaySubscription, ProtocolMediaRelayWelcome, ProtocolMediaRelayDrop, ProtocolMediaRelayError, ProtocolMediaFrameMetadata, ProtocolMediaKeyframeRequest, ProtocolOnionRendezvous, ProtocolOnionRendezvousCiphertext, ProtocolTransparencyCheckpointCore, ProtocolTransparencyCheckpointHash, ProtocolTransparencyWitnessCore, ProtocolTransparencyWitnessHash>;
 
-inline constexpr std::size_t endpointCount = 187;
+inline constexpr std::size_t endpointCount = 188;
 inline constexpr std::size_t nativeCommandCount = 84;
 inline constexpr std::size_t protocolMessageCount = 33;
 

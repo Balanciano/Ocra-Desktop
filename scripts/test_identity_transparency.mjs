@@ -279,4 +279,41 @@ assert.equal(witnessedLocal.assessment.status, 'witnessed')
 assert.equal(witnessedLocal.assessment.independentWitnesses, 2)
 assert.equal(witnessedLocal.assessment.requiredWitnesses, 2)
 
+const witnessInput = bundle => ({
+  reporterFingerprint: witnessSubject.fingerprint,
+  expectedFingerprint: witnessSubject.fingerprint,
+  ...bundle
+})
+const legacyAlert = {
+  code: 'checkpoint_consistency_failure', message: 'Legacy checkpoint warning', severity: 'danger', active: true,
+  details: { previousSequence: 1, observedSequence: 1 },
+  firstSeenAt: new Date().toISOString(), lastSeenAt: new Date().toISOString()
+}
+directWitnessResult.store.peers[witnessSubject.fingerprint].warnings.push(legacyAlert)
+const repeated = await ingestIdentityTransparency(directWitnessResult.store, witnessInput(witnessBundle), witnessSubject.verifier)
+assert.ok(!repeated.peer.warnings.some(item => item.active && item.code === legacyAlert.code))
+
+const checkpointOptions = { blindingSecret: Buffer.alloc(32, 7).toString('base64url') }
+const successor = await appendLocalTransparencyCheckpoint(witnessStore, { ...checkpointOptions, now: Date.now() + 1000 }, witnessSubject.signer)
+const successorBundle = createIdentityTransparencyBundle(successor.store)
+const advanced = await ingestIdentityTransparency(repeated.store, witnessInput(successorBundle), witnessSubject.verifier)
+assert.equal(advanced.peer.checkpoints.at(-1).checkpointHash, successor.checkpoint.checkpointHash)
+const third = await appendLocalTransparencyCheckpoint(successor.store, { ...checkpointOptions, now: Date.now() + 2000 }, witnessSubject.signer)
+const fourth = await appendLocalTransparencyCheckpoint(third.store, { ...checkpointOptions, now: Date.now() + 3000 }, witnessSubject.signer)
+const fourthBundle = createIdentityTransparencyBundle(fourth.store)
+const brokenBundle = structuredClone(fourthBundle)
+brokenBundle.witnessBundle.consistencyProof.chain.at(-1).previousCheckpointHash = 'a'.repeat(64)
+const broken = await ingestIdentityTransparency(advanced.store, witnessInput(brokenBundle), witnessSubject.verifier)
+assert.ok(broken.peer.warnings.some(item => item.active && item.code === legacyAlert.code))
+assert.equal(broken.peer.checkpoints.at(-1).sequence, 2)
+const caughtUp = await ingestIdentityTransparency(broken.store, witnessInput(fourthBundle), witnessSubject.verifier)
+assert.equal(caughtUp.peer.checkpoints.at(-1).sequence, 4)
+assert.ok(!caughtUp.peer.warnings.some(item => item.active && item.code === legacyAlert.code))
+
+const fork = await appendLocalTransparencyCheckpoint(third.store, { ...checkpointOptions, now: Date.now() + 4000 }, witnessSubject.signer)
+const forked = await ingestIdentityTransparency(caughtUp.store, witnessInput(createIdentityTransparencyBundle(fork.store)), witnessSubject.verifier)
+const replayAfterFork = await ingestIdentityTransparency(forked.store, witnessInput(fourthBundle), witnessSubject.verifier)
+assert.ok(replayAfterFork.peer.warnings.some(item => item.active && item.code === 'checkpoint_equivocation'))
+assert.equal(replayAfterFork.peer.checkpoints.at(-1).checkpointHash, fourth.checkpoint.checkpointHash)
+
 process.stdout.write('Identity transparency and route-history tests passed\n')

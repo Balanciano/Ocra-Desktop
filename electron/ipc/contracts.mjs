@@ -977,16 +977,15 @@ const collaborationGroupMember = object({
   addedAt: isoDate,
   securityPolicy: ConversationPolicySchema
 })
-const collaborationDeletionOperation = object({
-  id: brands.InviteId,
-  peerFingerprint: brands.Fingerprint,
-  kind: schema.enum(['delete_message', 'delete_file', 'delete_all_messages', 'delete_all_files', 'delete_all']),
-  targetId: schema.union([schema.literal(''), brands.MessageId]),
-  transferId: schema.union([schema.literal(''), brands.TransferId]),
-  createdAt: isoDate,
-  attempts: nonNegativeInteger,
-  lastSentAt: isoDate
-})
+const collaborationDeletionOperation = schema.discriminatedUnion('kind', Object.fromEntries(
+  ['delete_message', 'delete_file', 'delete_all_messages', 'delete_all_files', 'delete_all'].map(kind => [kind, object({
+    id: brands.InviteId,
+    kind: schema.literal(kind),
+    createdAt: isoDate,
+    ...(kind === 'delete_message' || kind === 'delete_file' ? { targetId: brands.MessageId } : {}),
+    ...(kind === 'delete_file' ? { transferId: brands.TransferId } : {})
+  })])
+))
 const collaborationHistoryItem = schema.discriminatedUnion('kind', {
   message: object({
     kind: schema.literal('message'),

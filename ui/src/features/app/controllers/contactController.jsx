@@ -6,6 +6,7 @@ export function createContactActions(scope) {
   const {
     EmojiPane,
     applyDeletionLocally,
+    collaborationGenerationRef,
     contactConsent,
     contactDraft,
     contactLinkInput,
@@ -223,6 +224,7 @@ const importContact = async () => {
   };
 
   const queueAndSendDeletion = async (kind, payload = {}) => {
+    const collaborationGeneration = collaborationGenerationRef.current;
     const fingerprint =
       peerDevice?.fingerprint || historyPeerFingerprintRef.current;
     if (!fingerprint)
@@ -234,11 +236,12 @@ const importContact = async () => {
       kind,
       ...payload,
     });
-    await applyDeletionLocally(record);
+    if (!(await applyDeletionLocally(record, { collaborationGeneration, fingerprint })))
+      throw new Error('The secure conversation changed before deletion completed.');
     try {
       await request('sendCollaborationEvent', {
         event: { kind: 'deletion_batch', operations: [record] },
-      });
+      }, { collaborationGeneration, silent: true });
       await window.gpq.markDeletionsSent(fingerprint, [record.id]);
       toast(
         'Deletion applied locally and queued until the peer acknowledges it',

@@ -77,6 +77,7 @@ export const GENERATED_CONTROLLER_CONTRACTS = Object.freeze({
   "lifecycle": [
     "system:rendererReady",
     "system:updateInfo",
+    "system:updateStartupCheck",
     "system:updateCheck",
     "system:updateInstall",
     "file:registerDropped",

@@ -79,6 +79,8 @@ export async function writeVerifiedInstaller(response, target, asset, signal) {
 
 export function createGithubUpdater({ app, dialog, shell, mainWindow, networkPolicy, canUseNetwork }) {
   let active = null
+  let pendingCheck = null
+  let startupResult = null
   const supported = app.isPackaged && process.platform === 'win32' && process.arch === 'x64'
 
   async function run(install) {
@@ -87,7 +89,7 @@ export function createGithubUpdater({ app, dialog, shell, mainWindow, networkPol
     if (active) throw new Error('An update operation is already in progress.')
     const operation = new AbortController()
     active = operation
-    const signal = AbortSignal.any([operation.signal, AbortSignal.timeout(20 * 60_000)])
+    const signal = AbortSignal.any([operation.signal, AbortSignal.timeout(install ? 20 * 60_000 : 20_000)])
     let agent
     let partial
     let target
@@ -150,10 +152,23 @@ export function createGithubUpdater({ app, dialog, shell, mainWindow, networkPol
     }
   }
 
+  function check() {
+    if (!pendingCheck) pendingCheck = run(false).finally(() => { pendingCheck = null })
+    return pendingCheck
+  }
+
   return Object.freeze({
     info: () => ({ version: app.getVersion(), supported }),
-    check: () => run(false),
-    install: () => run(true),
+    check,
+    startupCheck: () => {
+      if (!supported || !canUseNetwork()) return null
+      if (!startupResult) startupResult = check().catch(() => null)
+      return startupResult
+    },
+    install: async () => {
+      if (pendingCheck) await pendingCheck.catch(() => {})
+      return run(true)
+    },
     cancel: () => active?.abort()
   })
 }

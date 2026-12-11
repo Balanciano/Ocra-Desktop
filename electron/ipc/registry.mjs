@@ -277,6 +277,9 @@ const nativeEndpoints = nativeCommandDefinitions.map(definition => endpoint(defi
 export const ipcEndpoints = Object.freeze([
   endpoint('system:rendererReady', 'ready', empty, { response: schema.boolean }),
   endpoint('system:updateInfo', 'updateInfo', empty),
+  endpoint('system:updateStartupCheck', 'checkForStartupUpdate', empty, { authorizationPolicy: {
+    allowedNetworkModes: ['tor', 'direct'], maximumCallsPerMinute: 3
+  } }),
   endpoint('system:updateCheck', 'checkForUpdates', empty, { authorizationPolicy: {
     requiredRecentUserGesture: true, allowedNetworkModes: ['tor', 'direct'], maximumCallsPerMinute: 6
   } }),
@@ -350,7 +353,7 @@ export const ipcEndpoints = Object.freeze([
   endpoint('history:delete', 'deleteVolatileHistoryItem', strict({ fingerprint: maybeFingerprint, itemId: schema.brand('MessageId') }), { style: 'fields', args: ['fingerprint', 'itemId'], filesystem: 'brokered' }),
   endpoint('history:clear', 'clearVolatileHistory', strict({ fingerprint: maybeFingerprint, category: schema.enum(['all', 'messages', 'files']) }), { style: 'fields', args: ['fingerprint', 'category'], filesystem: 'brokered' }),
   endpoint('history:stats', 'volatileHistoryStats', empty),
-  endpoint('deletions:queue', 'queueDeletion', jsonRecord(['id', 'fingerprint', 'peerFingerprint', 'kind', 'category', 'targetId', 'createdAt', 'expiresAt', 'payload']), { style: 'spread', args: ['value'], filesystem: 'brokered' }),
+  endpoint('deletions:queue', 'queueDeletion', jsonRecord(['id', 'fingerprint', 'peerFingerprint', 'kind', 'category', 'targetId', 'transferId', 'createdAt', 'expiresAt', 'payload'], { transferId: brands.TransferId }), { style: 'spread', args: ['value'], filesystem: 'brokered' }),
   endpoint('deletions:pending', 'pendingDeletions', required({ fingerprint: brands.Fingerprint }), { style: 'fields', args: ['fingerprint'], filesystem: 'brokered' }),
   endpoint('deletions:markSent', 'markDeletionsSent', strict({ fingerprint: maybeFingerprint, ids: schema.array(schema.string({ maximum: 192 }), { maximum: 500 }) }), { style: 'fields', args: ['fingerprint', 'ids'] }),
   endpoint('deletions:acknowledge', 'acknowledgeDeletions', strict({ fingerprint: maybeFingerprint, ids: schema.array(schema.string({ maximum: 192 }), { maximum: 500 }) }), { style: 'fields', args: ['fingerprint', 'ids'] }),
