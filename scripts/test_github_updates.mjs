@@ -4,7 +4,7 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { Readable } from 'node:stream'
-import { createGithubUpdater, findWindowsUpdate, writeVerifiedInstaller } from '../electron/githubUpdates.mjs'
+import { createGithubUpdater, findWindowsUpdate, resolveWindowsUpdate, writeVerifiedInstaller } from '../electron/githubUpdates.mjs'
 import { ipcEndpointByChannel } from '../electron/ipc/registry.mjs'
 
 const version = '1.0.100'
@@ -26,6 +26,33 @@ assert.throws(() => findWindowsUpdate({ ...release, assets: [asset, asset] }, '1
 for (const override of [{ browser_download_url: 'https://example.invalid/setup.exe' }, { digest: '' }, { size: 600 * 1024 * 1024 }]) {
   assert.throws(() => findWindowsUpdate({ ...release, assets: [{ ...asset, ...override }] }, '1.0.67'), /SHA-256/)
 }
+
+const repo = '/Balanciano/Ocra-Desktop'
+const tagLocation = `${repo}/releases/tag/v${version}`
+const assetRow = `<li class="Box-row"><a href="${new URL(asset.browser_download_url).pathname}">${name}</a>
+  <clipboard-copy aria-label="Copy to clipboard digest for ${name}" type="button" value="sha256:${sha256}"></clipboard-copy></li>`
+const reply = (statusCode, headers = {}, body = '') => Object.assign(Readable.from(body ? [Buffer.from(body)] : []), { statusCode, headers })
+const route = async (url, options) => {
+  assert.equal(options.agent, proxyFixture)
+  if (url.startsWith('https://api.github.com/')) return reply(403, { 'retry-after': '120' })
+  if (url.endsWith('/releases/latest')) return reply(302, { location: tagLocation })
+  if (url.endsWith(`/releases/expanded_assets/v${version}`)) return reply(200, {}, assetRow)
+  assert.fail(`Unexpected metadata URL ${url}`)
+}
+const proxyFixture = Object.freeze({})
+let retryAt
+const fallbackOptions = { agent: proxyFixture, onApiLimit: until => { retryAt = until } }
+const fallback = await resolveWindowsUpdate('1.0.67', fallbackOptions, route)
+assert.deepEqual(fallback, { version, name, url: asset.browser_download_url, sha256 })
+assert.ok(retryAt >= Date.now() + 110_000)
+assert.equal(await resolveWindowsUpdate(version, { ...fallbackOptions, skipApi: true }, url => {
+  assert.ok(url.endsWith('/releases/latest') && !url.startsWith('https://api.github.com/'))
+  return reply(302, { location: tagLocation })
+}), null)
+const servePage = (location, html) => async url => url.endsWith('/releases/latest') ? reply(302, { location }) : reply(200, {}, html)
+await assert.rejects(resolveWindowsUpdate('1.0.67', { skipApi: true }, servePage('https://example.invalid' + tagLocation, assetRow)), /stable Ocra release/)
+await assert.rejects(resolveWindowsUpdate('1.0.67', { skipApi: true }, servePage(tagLocation, assetRow.repeat(2))), /exactly one/)
+await assert.rejects(resolveWindowsUpdate('1.0.67', { skipApi: true }, servePage(tagLocation, assetRow.replace(sha256, '0'))), /SHA-256/)
 
 const startupPolicy = ipcEndpointByChannel.get('system:updateStartupCheck').authorizationPolicy
 assert.deepEqual(startupPolicy.allowedNetworkModes, ['tor', 'direct'])
