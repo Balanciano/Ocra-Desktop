@@ -182,6 +182,11 @@ try {
     await fs.writeFile(path.join(output, name + '.png'), Buffer.from((await command('Page.captureScreenshot', { clip })).data, 'base64'));
   };
   await captureCleanWorkspace('fresh-messages');
+  if (await evaluate('!!document.querySelector(".modern-channel-header .header-actions")')) throw new Error('Call actions need a conversation');
+  await evaluate('document.querySelector(".inbox-actions button[aria-label*=groups]").click()');
+  await waitFor(() => evaluate('!!document.querySelector(".rail-nav button[aria-label=Groups].active")'));
+  await evaluate('document.querySelector(".rail-nav button[aria-label=Messages]").click()');
+  await waitFor(() => evaluate('!!document.querySelector(".connection-hero")'));
   await evaluate("document.querySelector('.rail-more summary').click()");
   await waitFor(() => evaluate('document.querySelector(".rail-more").open'));
   await captureCleanWorkspace('fresh-more-menu');
@@ -213,6 +218,12 @@ try {
   await waitFor(() => evaluate('!!document.querySelector(".saved-conversation")'));
   await auditView('Saved conversation');
   await evaluate(`(() => { const input = document.querySelector('.saved-composer textarea'); Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(input, 'kept draft'); input.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+  await evaluate('document.querySelectorAll(".inbox-filters button")[1].click()');
+  await waitFor(() => evaluate('document.querySelectorAll(".conversation-item").length === 1 && document.querySelector(".conversation-item").textContent.includes("kept draft")'));
+  await evaluate('document.querySelectorAll(".inbox-filters button")[2].click()');
+  await waitFor(() => evaluate('document.querySelector(".conversation-list-empty")?.textContent.includes("No shared files")'));
+  await evaluate('document.querySelector(".conversation-list-empty button").click()');
+  await waitFor(() => evaluate('document.querySelectorAll(".conversation-item").length === 2'));
   await evaluate("document.querySelector('.modern-nav button[aria-label=Files]').click()");
   await evaluate("document.querySelector('.modern-nav button[aria-label=Messages]').click()");
   await evaluate('document.querySelector(".conversation-item").click()');
@@ -305,7 +316,10 @@ try {
   await settleFrame();
   if (await evaluate("document.querySelector('.saved-composer textarea').clientHeight > 40")) throw new Error('Composer did not shrink after replacing a multiline draft');
   await evaluate("document.querySelector('.conversation-item').click()");
-  for (const selector of ['.network-paused-banner > button', '.conversation-start button.primary', '.conversation-start button:not(.primary)']) {
+  await evaluate("document.querySelector('.conversation-start button:not(.primary)').click()");
+  if (!await evaluate("document.activeElement === document.querySelector('.saved-composer textarea')")) throw new Error('Write a draft did not focus the composer');
+  if ((await api.status()).networkMode !== 'paused') throw new Error('Writing a draft enabled networking');
+  for (const selector of ['.network-paused-banner > button', '.conversation-start button.primary']) {
     await evaluate(`document.querySelector(${JSON.stringify(selector)}).click()`);
     await waitFor(() => evaluate('!!document.querySelector(".network-mode-card")'));
     if ((await api.status()).networkMode !== 'paused') throw new Error('Conversation action enabled networking without consent');

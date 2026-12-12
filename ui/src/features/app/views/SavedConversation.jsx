@@ -54,8 +54,13 @@ export default function SavedConversation({ contact, messages, draft, onDraft, n
     catch (failure) { setError(failure.message || 'Message could not be sent. Your draft has been kept.'); }
     finally { sending.current = false; setBusy(false); }
   };
+  const connectButton = <button className="primary" disabled={Boolean(action)} aria-busy={action === 'connect'}
+    onClick={() => networkPaused ? onEnableNetwork() : void runAction('connect', onConnect)}>
+    <NavIcon name={networkPaused ? 'settings' : 'send'} />
+    {networkPaused ? 'Network settings' : action === 'connect' ? 'Connecting…' : 'Start live connection'}
+  </button>;
   return <section className="saved-conversation">
-    {!networkPaused && <div className="conversation-notice"><NavIcon name="security" /><span>{hasMailbox ? 'Encrypted mailbox · Start a live connection for calls and file sharing.' : 'Start a live connection and verify safety codes before messaging this person.'}</span>{hasMailbox && visibleMessages.length > 0 && <button disabled={Boolean(action)} onClick={() => void checkMessages()}>{action === 'sync' ? 'Checking…' : 'Check messages'}</button>}</div>}
+    {!networkPaused && <div className="conversation-notice"><NavIcon name="security" /><span>{hasMailbox ? 'Encrypted mailbox · Start a live connection for calls and file sharing.' : 'Start a live connection and verify safety codes before messaging this person.'}</span>{visibleMessages.length > 0 && connectButton}{hasMailbox && visibleMessages.length > 0 && <button disabled={Boolean(action)} onClick={() => void checkMessages()}>{action === 'sync' ? 'Checking…' : 'Check messages'}</button>}</div>}
     {visibleMessages.length > 0 && <div className="conversation-find-toggle">
       <ConversationFindButton search={search} /> <ConversationAttachmentsButton search={search} /> <ConversationPinsButton search={search} />
     </div>}
@@ -67,7 +72,19 @@ export default function SavedConversation({ contact, messages, draft, onDraft, n
         <div><strong>{item.direction === 'outgoing' ? 'You' : name}</strong><MessageTime value={item.sentAt} /><ConversationPin search={search} id={item.id} /><CopyMessage text={item.text || item.name} /></div>
         {item.kind === 'file' ? <p>{item.name || 'Shared file'}{item.path && <button onClick={() => void window.gpq.showItem(item.path)}>Show file</button>}</p> : <MarkdownLite text={item.text || ''} />}
       </article></React.Fragment>)}
-      {!visibleMessages.length && <div className="conversation-start"><ConversationArtwork /><div className="conversation-intro"><h1>{name}</h1><p>This is the beginning of your conversation.</p></div><div className="conversation-start-actions"><button className="primary" disabled={Boolean(action)} aria-busy={action === 'connect'} onClick={() => networkPaused ? onEnableNetwork() : void runAction('connect', onConnect)}><NavIcon name="send" />{action === 'connect' ? 'Connecting…' : 'Start live connection'}</button><button disabled={Boolean(action)} aria-busy={action === 'sync'} onClick={() => void checkMessages()}><NavIcon name="chat" />{action === 'sync' ? 'Checking…' : !networkPaused && !hasMailbox ? 'Connection details' : 'Check for messages'}</button></div></div>}
+      {!visibleMessages.length && <div className="conversation-start">
+        <ConversationArtwork />
+        <div className="conversation-intro"><h1>{name}</h1>
+          <p>{networkPaused ? 'You’re offline. You can still write a draft.' : 'This is the beginning of your conversation.'}</p>
+        </div>
+        <div className="conversation-start-actions">
+          {connectButton}
+          {networkPaused ? <button onClick={() => inputRef.current?.focus()}><NavIcon name="compose" />Write a draft</button>
+            : <button disabled={Boolean(action)} aria-busy={action === 'sync'} onClick={() => void checkMessages()}>
+              <NavIcon name="chat" />{action === 'sync' ? 'Checking…' : !hasMailbox ? 'Connection details' : 'Check for messages'}
+            </button>}
+        </div>
+      </div>}
     </div>
     <JumpToLatest scroll={scroll} search={search} />
     {notice && <p className="conversation-feedback" role="status">{notice}</p>}
